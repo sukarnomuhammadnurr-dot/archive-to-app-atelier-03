@@ -123,7 +123,18 @@ const fetchQueues = async () => {
   const formatWaktu = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#F6F8F5]"><div className="flex flex-col items-center gap-3"><div className="w-12 h-12 rounded-2xl bg-[#4A7C2F] flex items-center justify-center animate-pulse"><Ticket className="w-6 h-6 text-white" /></div><p className="text-sm font-semibold text-slate-500">Memuat dashboard…</p></div></div>;
-  if (!session) return <div className="min-h-screen flex items-center justify-center bg-[#F6F8F5] p-4"><div className="text-center p-8 bg-white rounded-3xl shadow-xl border border-[#4A7C2F]/10 max-w-sm w-full"><div className="w-16 h-16 bg-[#4A7C2F]/10 text-[#4A7C2F] rounded-2xl flex items-center justify-center mx-auto mb-4"><LogOut className="w-8 h-8" /></div><h2 className="text-xl font-extrabold text-slate-800">Akses Ditolak</h2><p className="text-sm text-slate-500 mt-2 mb-6">Silakan login terlebih dahulu.</p><Link to="/login" className="inline-flex items-center justify-center gap-2 w-full bg-[#4A7C2F] hover:bg-[#3d6826] text-white px-6 py-3.5 rounded-2xl font-bold transition active:scale-95">Login Petugas</Link></div></div>;
+  
+  // 🔥 FIX: Link Login Petugas pakai ?mode=petugas
+  if (!session) return (
+    <div className="min-h-screen flex items-center justify-center bg-[#F6F8F5] p-4">
+      <div className="text-center p-8 bg-white rounded-3xl shadow-xl border border-[#4A7C2F]/10 max-w-sm w-full">
+        <div className="w-16 h-16 bg-[#4A7C2F]/10 text-[#4A7C2F] rounded-2xl flex items-center justify-center mx-auto mb-4"><LogOut className="w-8 h-8" /></div>
+        <h2 className="text-xl font-extrabold text-slate-800">Akses Ditolak</h2>
+        <p className="text-sm text-slate-500 mt-2 mb-6">Silakan login terlebih dahulu.</p>
+        <Link to="/login" search={{ mode: "petugas" }} className="inline-flex items-center justify-center gap-2 w-full bg-[#4A7C2F] hover:bg-[#3d6826] text-white px-6 py-3.5 rounded-2xl font-bold transition active:scale-95">Login Petugas</Link>
+      </div>
+    </div>
+  );
 
   return (
     <div className="relative min-h-screen bg-[#F6F8F5] font-sans pb-14 overflow-x-hidden">
