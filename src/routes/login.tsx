@@ -1,9 +1,17 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Mail, Lock, Eye, EyeOff, ArrowLeft, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Mail, Lock, Eye, EyeOff, ArrowLeft, ArrowRight, Loader2, ShieldCheck, Ticket } from "lucide-react";
 import { useState } from "react";
 import { supabase } from "../integrations/supabase/client";
 
-export const Route = createFileRoute("/login")({ component: Login });
+type LoginSearch = { mode?: "admin" | "petugas" };
+
+export const Route = createFileRoute("/login")({
+  component: Login,
+  // 🔥 DUKUNG ?mode=admin / ?mode=petugas
+  validateSearch: (search: Record<string, unknown>): LoginSearch => ({
+    mode: search.mode === "admin" ? "admin" : search.mode === "petugas" ? "petugas" : undefined,
+  }),
+});
 
 function Wave() {
   return (
@@ -13,8 +21,21 @@ function Wave() {
   );
 }
 
+// 🔥 BACA ROLE DARI app_metadata ATAU user_metadata (fallback)
+function getRole(user: any): string {
+  return String(
+    user?.app_metadata?.role ??
+    user?.user_metadata?.role ??
+    user?.user_metadata?.peran ??
+    ""
+  ).toLowerCase();
+}
+
 function Login() {
   const navigate = useNavigate();
+  const { mode } = useSearch({ from: "/login" });
+  const isAdminMode = mode === "admin";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
@@ -27,18 +48,28 @@ function Login() {
     if (!email || !password) return setError("Email dan password wajib diisi.");
     setLoading(true);
 
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
     setLoading(false);
 
-    if (error) {
+    if (signInError) {
       setError("Email atau password salah.");
-    } else {
-      const role = data?.user?.app_metadata?.["role"];
-      if (role === "admin") {
+      return;
+    }
+
+    const role = getRole(data?.user);
+    const isAdmin = role === "admin";
+
+    if (isAdminMode) {
+      // 🔥 MODE ADMIN: kalau bukan admin → JANGAN lempar ke petugas, kasih error & logout
+      if (isAdmin) {
         navigate({ to: "/admin" });
       } else {
-        navigate({ to: "/petugas" });
+        await supabase.auth.signOut(); // bersihin session biar nggak nyangkut
+        setError("Akun ini tidak memiliki akses Admin. Silakan gunakan akun petugas atau minta administrator menaikkan role akun Anda.");
       }
+    } else {
+      // 🔥 MODE PETUGAS / DEFAULT: arahkan sesuai role aslinya
+      navigate({ to: isAdmin ? "/admin" : "/petugas" });
     }
   };
 
@@ -52,12 +83,17 @@ function Login() {
         </Link>
 
         <div className="animate-[fadeUp_.5s_ease] rounded-[32px] bg-white shadow-[0_24px_70px_-30px_rgba(20,40,30,.25)] border border-[#4A7C2F]/10 overflow-hidden">
+          {/* 🔥 HEADER DINAMIS: Admin vs Petugas */}
           <div className="relative bg-[#4A7C2F] px-7 pt-10 pb-16 text-center overflow-hidden">
             <div className="relative mx-auto mb-3 h-16 w-16 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center">
-              <ShieldCheck className="h-8 w-8 text-white" />
+              {isAdminMode ? <ShieldCheck className="h-8 w-8 text-white" /> : <Ticket className="h-8 w-8 text-white" />}
             </div>
-            <h1 className="relative text-2xl font-extrabold tracking-tight text-white">Login Petugas</h1>
-            <p className="relative mt-1 text-[13px] text-white/70">Masuk untuk mengakses dashboard</p>
+            <h1 className="relative text-2xl font-extrabold tracking-tight text-white">
+              {isAdminMode ? "Login Admin" : "Login Petugas"}
+            </h1>
+            <p className="relative mt-1 text-[13px] text-white/70">
+              {isAdminMode ? "Masuk ke dashboard administrator" : "Masuk untuk mengakses dashboard"}
+            </p>
             <Wave />
           </div>
 
@@ -96,7 +132,7 @@ function Login() {
               <button type="submit" disabled={loading}
                 className="group relative w-full mt-1 rounded-2xl bg-[#4A7C2F] hover:bg-[#3d6826] px-5 py-4 text-white font-bold text-[15px] shadow-lg shadow-[#4A7C2F]/30 transition-all active:scale-[.98] disabled:opacity-60 disabled:active:scale-100 flex items-center justify-between">
                 <span className="flex items-center gap-2">
-                  {loading ? <><Loader2 className="h-5 w-5 animate-spin" /> Memproses…</> : "Login"}
+                  {loading ? <><Loader2 className="h-5 w-5 animate-spin" /> Memproses…</> : isAdminMode ? "Login Admin" : "Login"}
                 </span>
                 {!loading && <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />}
               </button>
@@ -108,7 +144,19 @@ function Login() {
               <div className="flex-1 h-px bg-slate-200" />
             </div>
 
+            {/* 🔥 TOGGLE MODE: biar nggak nyasar lagi */}
             <p className="text-center text-[12px] text-slate-500">
+              {isAdminMode ? "Bukan admin? " : "Mau masuk sebagai admin? "}
+              <Link
+                to="/login"
+                search={{ mode: isAdminMode ? "petugas" : "admin" }}
+                className="font-bold text-[#4A7C2F] hover:underline"
+              >
+                {isAdminMode ? "Login Petugas" : "Login Admin"}
+              </Link>
+            </p>
+
+            <p className="text-center text-[12px] text-slate-500 mt-2">
               Belum punya akun? Hubungi admin untuk dibuatkan akses.
             </p>
           </div>
