@@ -46,16 +46,21 @@ function Admin() {
   const avatarRef = useRef<HTMLInputElement>(null);
   const heroRef = useRef<HTMLInputElement>(null);
 
-  // ===== SESSION GUARD (IDENTIK) =====
+  // ===== SESSION GUARD =====
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setChecking(false); });
     const { data: sub } = supabase.auth.onAuthStateChange((_, s) => { setSession(s); setChecking(false); });
     return () => { sub.subscription.unsubscribe(); };
   }, []);
 
-  const role = session?.user?.app_metadata?.role;
+  // 🔥 FIX: BACA ROLE DARI app_metadata ATAU user_metadata (fallback)
+  const role = String(
+    session?.user?.app_metadata?.role ??
+    session?.user?.user_metadata?.role ??
+    ""
+  ).toLowerCase();
 
-  // ===== FETCH (IDENTIK) =====
+  // ===== FETCH =====
   const fetchData = async () => {
     const startOfDay = `${filterStart}T00:00:00+09:00`;
     const endOfDay = `${filterEnd}T23:59:59+09:00`;
@@ -76,7 +81,7 @@ function Admin() {
     setStats({ total: total || 0, waiting: waiting || 0, called: called || 0, completed: completed || 0, avgRating: Number(avg.toFixed(1)) });
   };
 
-  // ===== REALTIME + POLLING (IDENTIK) =====
+  // ===== REALTIME + POLLING =====
   useEffect(() => {
     if (role !== "admin") return;
     fetchData();
@@ -116,10 +121,35 @@ function Admin() {
   const sparkData = services.map((s: any) => s.count);
   const tableData = showAll ? history : history.slice(0, 5);
 
-  // ===== GUARD (IDENTIK) =====
+  // ===== GUARD =====
   if (checking) return <div className="min-h-screen grid place-items-center"><div className="flex flex-col items-center gap-3"><div className="w-12 h-12 rounded-2xl bg-emerald-600 grid place-items-center animate-pulse"><ShieldCheck className="w-6 h-6 text-white" /></div><p className="text-sm font-semibold text-slate-500">Memverifikasi akses…</p></div></div>;
-  if (!session) return <div className="min-h-screen grid place-items-center p-4"><div className="text-center p-8 bg-white rounded-3xl shadow-xl max-w-sm w-full"><ShieldAlert className="w-10 h-10 text-emerald-600 mx-auto mb-3" /><h2 className="text-xl font-extrabold">Login Diperlukan</h2><Link to="/login" className="mt-5 block bg-emerald-600 text-white py-3 rounded-2xl font-bold">Login Admin</Link></div></div>;
-  if (role !== "admin") return <div className="min-h-screen grid place-items-center p-4"><div className="text-center p-8 bg-white rounded-3xl shadow-xl max-w-sm w-full"><ShieldAlert className="w-10 h-10 text-rose-500 mx-auto mb-3" /><h2 className="text-xl font-extrabold">Akses Ditolak</h2><button onClick={async () => { await supabase.auth.signOut(); navigate({ to: "/login" }); }} className="mt-5 w-full bg-emerald-600 text-white py-3 rounded-2xl font-bold">Ganti Akun</button></div></div>;
+  
+  // 🔥 FIX: Link Login Admin pakai ?mode=admin
+  if (!session) return (
+    <div className="min-h-screen grid place-items-center p-4">
+      <div className="text-center p-8 bg-white rounded-3xl shadow-xl max-w-sm w-full">
+        <ShieldAlert className="w-10 h-10 text-emerald-600 mx-auto mb-3" />
+        <h2 className="text-xl font-extrabold">Login Diperlukan</h2>
+        <Link to="/login" search={{ mode: "admin" }} className="mt-5 block bg-emerald-600 text-white py-3 rounded-2xl font-bold">Login Admin</Link>
+      </div>
+    </div>
+  );
+  
+  // 🔥 FIX: Tombol Ganti Akun arahkan ke /login?mode=admin
+  if (role !== "admin") return (
+    <div className="min-h-screen grid place-items-center p-4">
+      <div className="text-center p-8 bg-white rounded-3xl shadow-xl max-w-sm w-full">
+        <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto mb-3" />
+        <h2 className="text-xl font-extrabold">Akses Ditolak</h2>
+        <button
+          onClick={async () => { await supabase.auth.signOut(); navigate({ to: "/login", search: { mode: "admin" } }); }}
+          className="mt-5 w-full bg-emerald-600 text-white py-3 rounded-2xl font-bold"
+        >
+          Ganti Akun
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="relative min-h-screen font-sans pb-14 overflow-x-hidden">
