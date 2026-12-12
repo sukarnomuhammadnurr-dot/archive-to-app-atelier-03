@@ -1,10 +1,26 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../integrations/supabase/client";
 import {
-  Users, Clock, CheckCircle, Star, LogOut, TrendingUp, Ticket, ShieldCheck,
-  Activity, Calendar, ShieldAlert, MessageSquare, RefreshCw, ArrowUpRight,
-  Camera, Quote, UserPlus, MailCheck, CreditCard, FileText, Headphones, X
+  Users,
+  Clock,
+  CheckCircle,
+  Star,
+  LogOut,
+  TrendingUp,
+  Ticket,
+  ShieldCheck,
+  Activity,
+  Calendar,
+  ShieldAlert,
+  MessageSquare,
+  RefreshCw,
+  ArrowUpRight,
+  Camera,
+  X,
+  Phone,
+  IdCard,
+  Layers,
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({ component: Admin });
@@ -12,29 +28,14 @@ export const Route = createFileRoute("/admin")({ component: Admin });
 const TZ = "Asia/Jayapura";
 const getTodayWIT = () => new Date().toLocaleDateString("en-CA", { timeZone: TZ });
 
-const SERVICE_META: Record<string, { label: string; bar: string; badge: string; icon: any }> = {
-  daftar_npwp_karyawan: { label: "Pendaftaran NPWP Karyawan Baru", bar: "bg-blue-600", badge: "bg-blue-50 text-blue-600", icon: UserPlus },
-  aktivasi_coretax: { label: "Aktivasi Coretax", bar: "bg-[#4A7C2F]", badge: "bg-[#4A7C2F]/10 text-[#326318]", icon: ShieldCheck },
-  ubah_kontak_coretax: { label: "Ubah Kontak pada Coretax (NPWP)", bar: "bg-orange-600", badge: "bg-orange-50 text-orange-600", icon: MailCheck },
-  kartu_digital: { label: "Permintaan Kartu Kartu Digital (BPJS & NPWP)", bar: "bg-indigo-600", badge: "bg-indigo-50 text-indigo-600", icon: CreditCard },
-  surat_klaim: { label: "Pengajuan Surat Klaim", bar: "bg-rose-600", badge: "bg-rose-50 text-rose-600", icon: FileText },
-  konsultasi_umum: { label: "Konsultasi Umum", bar: "bg-emerald-600", badge: "bg-emerald-50 text-emerald-600", icon: Headphones },
-};
-
-function Sparkline({ data, color }: { data: number[]; color: string }) {
-  const pts = useMemo(() => {
-    if (data.length < 2) return "";
-    const max = Math.max(...data, 1), min = Math.min(...data, 0);
-    const w = 68, h = 24, step = w / (data.length - 1);
-    return data.map((v, i) => `${i * step},${h - ((v - min) / (max - min || 1)) * h}`).join(" ");
-  }, [data]);
-  if (!pts) return null;
-  return (
-    <svg width="68" height="24" className="overflow-visible">
-      <polyline points={pts} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" opacity="0.8" />
-    </svg>
-  );
-}
+const IWIP_SERVICES = [
+  "Pendaftaran NPWP Karyawan Baru",
+  "Aktivasi Coretax",
+  "Ubah Kontak pada Coretax (NPWP)",
+  "Permintaan Kartu Kartu Digital (BPJS & NPWP)",
+  "Pengajuan Surat Klaim",
+  "Konsultasi Umum",
+];
 
 function Admin() {
   const navigate = useNavigate();
@@ -43,65 +44,142 @@ function Admin() {
   const [checking, setChecking] = useState(true);
   const [filterStart, setFilterStart] = useState(today);
   const [filterEnd, setFilterEnd] = useState(today);
-  const [stats, setStats] = useState({ total: 0, waiting: 0, called: 0, completed: 0, avgRating: 0 });
+  const [stats, setStats] = useState({
+    total: 0,
+    waiting: 0,
+    called: 0,
+    completed: 0,
+    avgRating: 0,
+  });
   const [services, setServices] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [feedbacks, setFeedbacks] = useState<any[]>([]);
   const [showAll, setShowAll] = useState(false);
-  const [range, setRange] = useState<"today" | "7" | "30">("today");
-  const [selectedQueue, setSelectedQueue] = useState<any>(null);
+  const [range, setRange] = useState<"today" | "7" | "30">("7");
   const [avatar, setAvatar] = useState<string | null>(null);
   const [hero, setHero] = useState<string | null>(null);
-  const avatarRef = useRef<HTMLInputElement>(null);
-  const heroRef = useRef<HTMLInputElement>(null);
+  const [selectedQueue, setSelectedQueue] = useState<any | null>(null);
 
+  // ===== SESSION GUARD =====
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setChecking(false); });
-    const { data: sub } = supabase.auth.onAuthStateChange((_, s) => { setSession(s); setChecking(false); });
-    return () => { sub.subscription.unsubscribe(); };
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setChecking(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_, s) => {
+      setSession(s);
+      setChecking(false);
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   const role = String(
     session?.user?.app_metadata?.role ??
-    session?.user?.user_metadata?.role ??
-    ""
+      session?.user?.user_metadata?.role ??
+      ""
   ).toLowerCase();
 
+  // ===== FETCH DATA =====
   const fetchData = async () => {
     const startOfDay = `${filterStart}T00:00:00+09:00`;
     const endOfDay = `${filterEnd}T23:59:59+09:00`;
-    const { count: total } = await supabase.from("queues").select("id", { count: "exact", head: true }).gte("created_at", startOfDay).lte("created_at", endOfDay);
-    const { count: waiting } = await supabase.from("queues").select("id", { count: "exact", head: true }).eq("status", "waiting").gte("created_at", startOfDay).lte("created_at", endOfDay);
-    const { count: called } = await supabase.from("queues").select("id", { count: "exact", head: true }).eq("status", "called").gte("created_at", startOfDay).lte("created_at", endOfDay);
-    const { count: completed } = await supabase.from("queues").select("id", { count: "exact", head: true }).eq("status", "completed").gte("created_at", startOfDay).lte("created_at", endOfDay);
-    const { data: fbs } = await supabase.from("feedbacks").select("*").gte("created_at", startOfDay).lte("created_at", endOfDay).order("created_at", { ascending: false });
+
+    const [{ count: total }, { count: waiting }, { count: called }, { count: completed }] =
+      await Promise.all([
+        supabase
+          .from("queues")
+          .select("id", { count: "exact", head: true })
+          .gte("created_at", startOfDay)
+          .lte("created_at", endOfDay),
+        supabase
+          .from("queues")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "waiting")
+          .gte("created_at", startOfDay)
+          .lte("created_at", endOfDay),
+        supabase
+          .from("queues")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "called")
+          .gte("created_at", startOfDay)
+          .lte("created_at", endOfDay),
+        supabase
+          .from("queues")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "completed")
+          .gte("created_at", startOfDay)
+          .lte("created_at", endOfDay),
+      ]);
+
+    const { data: fbs } = await supabase
+      .from("feedbacks")
+      .select("*")
+      .gte("created_at", startOfDay)
+      .lte("created_at", endOfDay)
+      .order("created_at", { ascending: false });
     setFeedbacks(fbs || []);
-    const avg = fbs?.length ? fbs.reduce((a: number, c: any) => a + c.rating, 0) / fbs.length : 0;
-    const { data: svcData } = await supabase.from("queues").select("service_type").gte("created_at", startOfDay).lte("created_at", endOfDay);
+
+    const avg = fbs?.length
+      ? fbs.reduce((a: number, c: any) => a + c.rating, 0) / fbs.length
+      : 0;
+
+    const { data: svcData } = await supabase
+      .from("queues")
+      .select("service_type")
+      .gte("created_at", startOfDay)
+      .lte("created_at", endOfDay);
+
     const svcCount: Record<string, number> = {};
-    svcData?.forEach((q: any) => { svcCount[q.service_type] = (svcCount[q.service_type] || 0) + 1; });
+    IWIP_SERVICES.forEach((s) => {
+      svcCount[s] = 0;
+    });
+    svcData?.forEach((q: any) => {
+      const key = q.service_type || "Konsultasi Umum";
+      svcCount[key] = (svcCount[key] || 0) + 1;
+    });
     const maxVal = Math.max(...Object.values(svcCount), 1);
-    setServices(Object.entries(svcCount).map(([name, count]) => ({ name, count, pct: (count / maxVal) * 100 })));
+    setServices(
+      Object.entries(svcCount).map(([name, count]) => ({
+        name,
+        count,
+        pct: (count / maxVal) * 100,
+      }))
+    );
+
     const { data: hist } = await supabase
       .from("queues")
-      .select("*, feedbacks(rating, comment)")
+      .select("*, feedbacks(rating, comment, created_at)")
       .gte("created_at", startOfDay)
       .lte("created_at", endOfDay)
       .order("created_at", { ascending: false })
-      .limit(30);
+      .limit(50);
+
     setHistory(hist || []);
-    setStats({ total: total || 0, waiting: waiting || 0, called: called || 0, completed: completed || 0, avgRating: Number(avg.toFixed(1)) });
+    setStats({
+      total: total || 0,
+      waiting: waiting || 0,
+      called: called || 0,
+      completed: completed || 0,
+      avgRating: Number(avg.toFixed(1)),
+    });
   };
 
+  // ===== REALTIME + POLLING =====
   useEffect(() => {
     if (role !== "admin") return;
     fetchData();
     const iv = setInterval(fetchData, 3000);
-    const ch = supabase.channel("admin-stats")
+    const ch = supabase
+      .channel("admin-stats")
       .on("postgres_changes", { event: "*", schema: "public", table: "queues" }, fetchData)
       .on("postgres_changes", { event: "*", schema: "public", table: "feedbacks" }, fetchData)
       .subscribe();
-    return () => { clearInterval(iv); supabase.removeChannel(ch); };
+    return () => {
+      clearInterval(iv);
+      supabase.removeChannel(ch);
+    };
   }, [role, filterStart, filterEnd]);
 
   useEffect(() => {
@@ -109,18 +187,28 @@ function Admin() {
     setHero(localStorage.getItem("admin_hero"));
   }, []);
 
-  const onFile = (e: React.ChangeEvent<HTMLInputElement>, key: "admin_avatar" | "admin_hero", setter: (v: string) => void) => {
+  const onFile = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    key: "admin_avatar" | "admin_hero",
+    setter: (v: string) => void
+  ) => {
     const f = e.target.files?.[0];
     if (!f) return;
     const r = new FileReader();
-    r.onload = () => { const d = String(r.result); setter(d); localStorage.setItem(key, d); };
+    r.onload = () => {
+      const d = String(r.result);
+      setter(d);
+      localStorage.setItem(key, d);
+    };
     r.readAsDataURL(f);
   };
 
   const applyRange = (r: "today" | "7" | "30") => {
     setRange(r);
-    if (r === "today") { setFilterStart(today); setFilterEnd(today); }
-    else {
+    if (r === "today") {
+      setFilterStart(today);
+      setFilterEnd(today);
+    } else {
       const d = new Date();
       d.setDate(d.getDate() - (r === "7" ? 6 : 29));
       setFilterStart(d.toLocaleDateString("en-CA", { timeZone: TZ }));
@@ -128,455 +216,637 @@ function Admin() {
     }
   };
 
-  const formatDateTime = (iso?: string | null) => {
-    if (!iso) return "—";
-    return new Date(iso).toLocaleString("id-ID", {
-      day: "2-digit", month: "short", year: "numeric",
-      hour: "2-digit", minute: "2-digit", timeZone: TZ,
-    }) + " WIT";
-  };
+  const formatWaktu = (iso?: string | null) =>
+    iso
+      ? new Date(iso).toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: TZ,
+        }) + " WIT"
+      : "—";
 
-  const getDuration = (item: any) => {
-    if (!item?.completed_at || !item?.created_at) return null;
-    const diff = (new Date(item.completed_at).getTime() - new Date(item.created_at).getTime()) / 60000;
-    if (diff < 1) return `${Math.round(diff * 60)} detik`;
-    const m = Math.floor(diff);
-    const s = Math.round((diff - m) * 60);
-    return s > 0 ? `${m} mnt ${s} dtk` : `${m} menit`;
-  };
+  const formatTanggal = (iso?: string | null) =>
+    iso
+      ? new Date(iso).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          timeZone: TZ,
+        })
+      : "—";
 
   const maskNik = (nik?: string | null) =>
-    nik && nik.length >= 8 ? `${nik.slice(0, 4)}${"*".repeat(nik.length - 8)}${nik.slice(-4)}` : (nik || "—");
+    nik && nik.length >= 8
+      ? `${nik.slice(0, 4)}${"*".repeat(nik.length - 8)}${nik.slice(-4)}`
+      : nik || "—";
 
-  const namaAdmin = session?.user?.user_metadata?.full_name || (session?.user?.email || "Admin").split("@")[0];
-  const sparkData = services.map((s: any) => s.count);
-  const tableData = showAll ? history : history.slice(0, 6);
+  const namaAdmin =
+    session?.user?.user_metadata?.full_name ||
+    (session?.user?.email || "Administrator").split("@")[0];
+  const tableData = showAll ? history : history.slice(0, 8);
+  const tuntasPct = stats.total ? Math.round((stats.completed / stats.total) * 100) : 0;
 
-  if (checking) return (
-    <div className="min-h-screen bg-[#F8FAF0] grid place-items-center">
-      <div className="flex flex-col items-center gap-3">
-        <div className="w-12 h-12 rounded-2xl bg-[#4A7C2F] grid place-items-center animate-pulse">
-          <ShieldCheck className="w-6 h-6 text-white" />
+  // ===== GUARD VIEWS =====
+  if (checking) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-[#F8FAF0]">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-[#4A7C2F] grid place-items-center animate-pulse">
+            <ShieldCheck className="w-6 h-6 text-white" />
+          </div>
+          <p className="text-sm font-semibold text-slate-600">Memverifikasi akses…</p>
         </div>
-        <p className="text-sm font-semibold text-slate-500">Memverifikasi akses…</p>
       </div>
-    </div>
-  );
+    );
+  }
 
-  if (!session) return (
-    <div className="min-h-screen bg-[#F8FAF0] grid place-items-center p-4">
-      <div className="text-center p-8 bg-white rounded-3xl shadow-xl border border-[#4A7C2F]/15 max-w-sm w-full">
-        <ShieldAlert className="w-10 h-10 text-[#326318] mx-auto mb-3" />
-        <h2 className="text-xl font-extrabold text-slate-800">Login Diperlukan</h2>
-        <Link to="/login" search={{ mode: "admin" }} className="mt-5 block bg-[#4A7C2F] hover:bg-[#326318] text-white py-3 rounded-2xl font-bold transition">
-          Login Admin
-        </Link>
+  if (!session) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-[#F8FAF0] p-4">
+        <div className="text-center p-8 bg-white rounded-3xl shadow-xl border border-slate-200 max-w-sm w-full">
+          <ShieldAlert className="w-10 h-10 text-[#4A7C2F] mx-auto mb-3" />
+          <h2 className="text-xl font-extrabold text-slate-900">Login Diperlukan</h2>
+          <Link
+            to="/login"
+            search={{ mode: "admin" }}
+            className="mt-5 block bg-[#4A7C2F] hover:bg-[#326318] text-white py-3 rounded-xl font-bold transition"
+          >
+            Login Admin
+          </Link>
+        </div>
       </div>
-    </div>
-  );
+    );
+  }
 
-  if (role !== "admin") return (
-    <div className="min-h-screen bg-[#F8FAF0] grid place-items-center p-4">
-      <div className="text-center p-8 bg-white rounded-3xl shadow-xl border border-rose-100 max-w-sm w-full">
-        <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto mb-3" />
-        <h2 className="text-xl font-extrabold text-slate-800">Akses Ditolak</h2>
-        <button
-          onClick={async () => { await supabase.auth.signOut(); navigate({ to: "/login", search: { mode: "admin" } }); }}
-          className="mt-5 w-full bg-[#4A7C2F] hover:bg-[#326318] text-white py-3 rounded-2xl font-bold transition"
-        >
-          Ganti Akun
-        </button>
+  if (role !== "admin") {
+    return (
+      <div className="min-h-screen grid place-items-center bg-[#F8FAF0] p-4">
+        <div className="text-center p-8 bg-white rounded-3xl shadow-xl border border-slate-200 max-w-sm w-full">
+          <ShieldAlert className="w-10 h-10 text-rose-600 mx-auto mb-3" />
+          <h2 className="text-xl font-extrabold text-slate-900">Akses Ditolak</h2>
+          <button
+            onClick={async () => {
+              await supabase.auth.signOut();
+              navigate({ to: "/login", search: { mode: "admin" } });
+            }}
+            className="mt-5 w-full bg-[#4A7C2F] hover:bg-[#326318] text-white py-3 rounded-xl font-bold transition"
+          >
+            Ganti Akun
+          </button>
+        </div>
       </div>
-    </div>
-  );
+    );
+  }
 
   return (
-    <div className="relative min-h-screen bg-[#F8FAF0] pb-16 overflow-x-hidden">
-      <style>{`
-        @keyframes fadeUp {
-          from { opacity: 0; transform: translateY(14px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
-
-      {/* Header Eksekutif IWIP */}
-      <header className="relative bg-[#4A7C2F] px-6 md:px-10 pt-7 pb-20 overflow-hidden">
-        {hero && <img src={hero} alt="" className="absolute inset-0 w-full h-full object-cover opacity-20" />}
-        <div className="relative max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-5">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="inline-flex items-center justify-center rounded-2xl bg-white px-3.5 py-2 shadow-md shrink-0">
-              <img src="/iwip-logo.png" alt="Logo IWIP" className="h-8 w-auto object-contain" />
-            </div>
-            <div className="h-9 w-px bg-white/20 hidden sm:block" />
-            <button
-              onClick={() => avatarRef.current?.click()}
-              className="relative w-12 h-12 rounded-full bg-white/15 ring-2 ring-white/35 grid place-items-center overflow-hidden shrink-0 group"
-            >
-              {avatar ? <img src={avatar} alt="avatar" className="w-full h-full object-cover" /> : <Users className="w-6 h-6 text-white" />}
-              <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 grid place-items-center transition">
-                <Camera className="w-4 h-4 text-white" />
+    <div className="relative min-h-screen bg-[#F8FAF0] text-slate-900 font-sans pb-16 overflow-x-hidden">
+      {/* ===== HEADER FULL-WIDTH ===== */}
+      <header className="relative bg-[#4A7C2F] px-6 lg:px-10 pt-7 pb-20 overflow-hidden">
+        {hero && (
+          <img
+            src={hero}
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover opacity-20"
+          />
+        )}
+        <div className="relative w-full flex flex-wrap items-center justify-between gap-6">
+          <div className="flex items-center gap-5 min-w-0">
+            <div className="inline-flex items-center justify-center rounded-xl bg-white px-4 py-2.5 shadow-md shrink-0">
+              <img
+                src="/iwip-logo.png"
+                alt="Logo IWIP"
+                className="h-9 w-auto object-contain"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (!img.dataset.triedFallback) {
+                    img.dataset.triedFallback = "1";
+                    img.src = "/iwip.png";
+                  } else {
+                    img.style.display = "none";
+                    const span = img.nextElementSibling as HTMLElement | null;
+                    if (span) span.style.display = "inline-flex";
+                  }
+                }}
+              />
+              <span className="hidden items-center font-extrabold text-[#326318] tracking-tight text-lg">
+                IWIP
               </span>
-            </button>
-            <input ref={avatarRef} type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e, "admin_avatar", setAvatar)} />
-            <div className="min-w-0">
-              <p className="text-white/80 text-xs font-medium">Selamat Datang, {namaAdmin}</p>
-              <h1 className="text-xl md:text-2xl font-extrabold text-white tracking-tight truncate">
-                Dashboard Antri Pintar IWIP
-              </h1>
+            </div>
+
+            <div className="h-10 w-px bg-white/20 hidden sm:block" />
+
+            <div className="flex items-center gap-3.5 min-w-0">
+              <label className="relative w-12 h-12 rounded-full bg-[#326318] border-2 border-white/40 grid place-items-center overflow-hidden shrink-0 cursor-pointer group">
+                {avatar ? (
+                  <img src={avatar} alt="Avatar" className="w-full h-full object-cover" />
+                ) : (
+                  <ShieldCheck className="w-6 h-6 text-white" />
+                )}
+                <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 grid place-items-center transition">
+                  <Camera className="w-4 h-4 text-white" />
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => onFile(e, "admin_avatar", setAvatar)}
+                />
+              </label>
+
+              <div className="min-w-0">
+                <p className="text-white/85 text-xs font-medium">
+                  Selamat Datang, {namaAdmin}
+                </p>
+                <h1 className="text-xl md:text-2xl font-extrabold text-white tracking-tight truncate">
+                  Dashboard Antri Pintar IWIP
+                </h1>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
+            <label className="inline-flex items-center gap-2 rounded-lg bg-[#326318] hover:bg-[#2a5414] border border-white/30 text-white px-4 py-2.5 text-sm font-semibold cursor-pointer transition">
+              <Camera className="w-4 h-4" />
+              <span>Ganti Latar</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => onFile(e, "admin_hero", setHero)}
+              />
+            </label>
+
             <button
-              onClick={() => heroRef.current?.click()}
-              className="flex items-center gap-1.5 text-xs font-semibold text-white bg-[#326318] hover:bg-[#274d12] border border-white/25 px-3.5 py-2.5 rounded-xl transition"
+              onClick={async () => {
+                await supabase.auth.signOut();
+                navigate({ to: "/" });
+              }}
+              className="inline-flex items-center gap-2 rounded-lg bg-white hover:bg-slate-50 text-[#326318] px-4 py-2.5 text-sm font-bold shadow-sm transition"
             >
-              <Camera className="w-4 h-4" /> Ganti Latar
-            </button>
-            <input ref={heroRef} type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e, "admin_hero", setHero)} />
-            <button
-              onClick={async () => { await supabase.auth.signOut(); navigate({ to: "/" }); }}
-              className="flex items-center gap-1.5 text-sm font-bold text-[#326318] bg-white hover:bg-slate-50 px-4 py-2.5 rounded-xl shadow-sm transition"
-            >
-              <LogOut className="w-4 h-4" /> Keluar
+              <LogOut className="w-4 h-4" />
+              <span>Keluar</span>
             </button>
           </div>
         </div>
 
-        <svg viewBox="0 0 1440 60" preserveAspectRatio="none" className="absolute bottom-[-1px] left-0 w-full h-12 block text-[#F8FAF0]">
-          <path fill="currentColor" d="M0,30 C360,60 720,0 1080,30 C1260,45 1380,20 1440,30 L1440,60 L0,60 Z" />
+        <svg
+          viewBox="0 0 1440 60"
+          preserveAspectRatio="none"
+          className="absolute bottom-[-1px] left-0 w-full h-12 block"
+        >
+          <path
+            fill="#F8FAF0"
+            d="M0,30 C360,60 720,0 1080,30 C1260,45 1380,20 1440,30 L1440,60 L0,60 Z"
+          />
         </svg>
       </header>
 
-      <main className="relative z-10 max-w-7xl mx-auto px-4 md:px-10 -mt-8 space-y-6">
-        {/* 5 KPI Cards */}
-        <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 animate-[fadeUp_.4s_ease]">
-          <Kpi icon={<Users className="w-5 h-5" />} ring="bg-[#4A7C2F]/15 text-[#326318]" label="Total Periode" value={stats.total} sub={`${stats.total ? Math.round((stats.completed / stats.total) * 100) : 0}% tuntas`} spark={sparkData} color="#326318" />
-          <Kpi icon={<Calendar className="w-5 h-5" />} ring="bg-amber-100 text-amber-700" label="Menunggu" value={stats.waiting} sub="antrean" spark={sparkData} color="#d97706" />
-          <Kpi icon={<Activity className="w-5 h-5" />} ring="bg-blue-100 text-blue-700" label="Diproses" value={stats.called} sub="aktif" spark={sparkData} color="#2563eb" />
-          <Kpi icon={<CheckCircle className="w-5 h-5" />} ring="bg-emerald-100 text-emerald-700" label="Selesai" value={stats.completed} sub="layanan" spark={sparkData} color="#059669" />
-          <Kpi icon={<Star className="w-5 h-5" />} ring="bg-[#4A7C2F] text-white" label="Penilaian Rata-Rata" value={`${stats.avgRating} / 5`} sub="rating" spark={feedbacks.map((f: any) => f.rating)} color="#326318" highlight />
-        </section>
+      {/* ===== MAIN FULL-WIDTH CONTENT ===== */}
+      <main className="relative z-10 w-full px-6 lg:px-10 -mt-8 flex flex-col gap-6">
+        {/* 1. UNIFIED KPI STRIP + INTEGRATED FILTER BAR */}
+        <section className="rounded-2xl bg-white border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="grid grid-cols-2 md:grid-cols-5 divide-y md:divide-y-0 md:divide-x divide-slate-200/70">
+            <div className="p-5 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Total Periode
+                </p>
+                <div className="flex items-baseline gap-2 mt-1">
+                  <span className="text-3xl font-extrabold text-slate-900 tabular-nums">
+                    {stats.total}
+                  </span>
+                  <span className="text-xs font-semibold text-[#326318]">
+                    {tuntasPct}% tuntas
+                  </span>
+                </div>
+              </div>
+              <span className="w-10 h-10 rounded-full bg-[#4A7C2F]/10 text-[#326318] grid place-items-center shrink-0">
+                <Users className="w-5 h-5" />
+              </span>
+            </div>
 
-        {/* Filter Periode */}
-        <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 animate-[fadeUp_.45s_ease]">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="block">
-                <span className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Dari Tanggal</span>
-                <input
-                  type="date"
-                  value={filterStart}
-                  onChange={(e) => { const v = e.target.value; setFilterStart(v); if (v > filterEnd) setFilterEnd(v); }}
-                  max={today}
-                  className="bg-[#F3F5EA] border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 outline-none focus:border-[#326318] focus:ring-2 focus:ring-[#326318]/20"
-                />
-              </label>
-              <span className="hidden sm:flex items-center pb-2.5 text-slate-400 font-bold">→</span>
-              <label className="block">
-                <span className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Sampai Tanggal</span>
-                <input
-                  type="date"
-                  value={filterEnd}
-                  onChange={(e) => { const v = e.target.value; setFilterEnd(v); if (v < filterStart) setFilterStart(v); }}
-                  max={today}
-                  className="bg-[#F3F5EA] border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 outline-none focus:border-[#326318] focus:ring-2 focus:ring-[#326318]/20"
-                />
-              </label>
+            <div className="p-5 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Menunggu
+                </p>
+                <div className="flex items-baseline gap-2 mt-1">
+                  <span className="text-3xl font-extrabold text-slate-900 tabular-nums">
+                    {stats.waiting}
+                  </span>
+                  <span className="text-xs text-slate-500">antrean</span>
+                </div>
+              </div>
+              <span className="w-10 h-10 rounded-full bg-amber-50 text-amber-700 grid place-items-center shrink-0">
+                <Clock className="w-5 h-5" />
+              </span>
+            </div>
+
+            <div className="p-5 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Diproses
+                </p>
+                <div className="flex items-baseline gap-2 mt-1">
+                  <span className="text-3xl font-extrabold text-slate-900 tabular-nums">
+                    {stats.called}
+                  </span>
+                  <span className="text-xs font-semibold text-blue-700">aktif</span>
+                </div>
+              </div>
+              <span className="w-10 h-10 rounded-full bg-blue-50 text-blue-700 grid place-items-center shrink-0">
+                <Activity className="w-5 h-5" />
+              </span>
+            </div>
+
+            <div className="p-5 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Selesai
+                </p>
+                <div className="flex items-baseline gap-2 mt-1">
+                  <span className="text-3xl font-extrabold text-slate-900 tabular-nums">
+                    {stats.completed}
+                  </span>
+                  <span className="text-xs font-semibold text-[#326318]">layanan</span>
+                </div>
+              </div>
+              <span className="w-10 h-10 rounded-full bg-emerald-50 text-[#326318] grid place-items-center shrink-0">
+                <CheckCircle className="w-5 h-5" />
+              </span>
+            </div>
+
+            <div className="p-5 flex items-center justify-between gap-3 col-span-2 md:col-span-1 bg-[#4A7C2F]/5">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#326318]">
+                  Rating Rata-Rata
+                </p>
+                <div className="flex items-baseline gap-1.5 mt-1">
+                  <span className="text-3xl font-extrabold text-[#326318] tabular-nums">
+                    {stats.avgRating}
+                  </span>
+                  <span className="text-xs text-slate-500">/ 5.0</span>
+                </div>
+              </div>
+              <span className="w-10 h-10 rounded-full bg-[#326318] text-white grid place-items-center shrink-0">
+                <Star className="w-5 h-5" />
+              </span>
+            </div>
+          </div>
+
+          {/* Integrated Date Filter Toolbar */}
+          <div className="border-t border-slate-200/70 bg-slate-50/70 px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex items-center gap-1.5 text-[#326318] text-xs font-bold uppercase tracking-wider">
+                <Calendar className="w-4 h-4" />
+                <span>Periode:</span>
+              </div>
+              <input
+                type="date"
+                value={filterStart}
+                max={today}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFilterStart(v);
+                  if (v > filterEnd) setFilterEnd(v);
+                }}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 outline-none focus:border-[#4A7C2F] focus:ring-2 focus:ring-[#4A7C2F]/20"
+              />
+              <span className="text-slate-400">→</span>
+              <input
+                type="date"
+                value={filterEnd}
+                max={today}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFilterEnd(v);
+                  if (v < filterStart) setFilterStart(v);
+                }}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 outline-none focus:border-[#4A7C2F] focus:ring-2 focus:ring-[#4A7C2F]/20"
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex rounded-xl bg-[#F3F5EA] p-1 border border-slate-200/70">
-                {(["today", "7", "30"] as const).map((r) => (
+              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-semibold">
+                {(
+                  [
+                    ["today", "Hari Ini"],
+                    ["7", "7 Hari"],
+                    ["30", "30 Hari"],
+                  ] as const
+                ).map(([k, label]) => (
                   <button
-                    key={r}
+                    key={k}
                     type="button"
-                    onClick={() => applyRange(r)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                      range === r ? "bg-white text-[#326318] shadow-sm" : "text-slate-500 hover:text-slate-800"
+                    onClick={() => applyRange(k)}
+                    className={`px-3 py-1.5 rounded-md transition ${
+                      range === k
+                        ? "bg-[#4A7C2F]/15 text-[#326318] font-bold"
+                        : "text-slate-600 hover:text-slate-900"
                     }`}
                   >
-                    {r === "today" ? "Hari Ini" : r === "7" ? "7 Hari" : "30 Hari"}
+                    {label}
                   </button>
                 ))}
               </div>
+
               <button
+                type="button"
                 onClick={fetchData}
-                className="flex items-center justify-center gap-2 bg-[#4A7C2F] hover:bg-[#326318] text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm transition active:scale-95"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#4A7C2F] hover:bg-[#326318] text-white px-4 py-2 text-sm font-bold shadow-sm transition active:scale-[0.98]"
               >
-                <RefreshCw className="w-4 h-4" /> Refresh Data
+                <RefreshCw className="w-4 h-4" />
+                <span>Refresh Data</span>
               </button>
             </div>
           </div>
         </section>
 
-        {/* Grid 12 Kolom: Aktivitas Layanan + Riwayat */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="w-10 h-10 rounded-xl bg-[#4A7C2F]/15 text-[#326318] grid place-items-center">
-                <TrendingUp className="w-5 h-5" />
+        {/* 2. TWO-COLUMN FULL-WIDTH WORKSPACE */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+          {/* Left Panel (4 cols): Aktivitas per Layanan + Komentar Terbaru */}
+          <section className="xl:col-span-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm p-6 flex flex-col justify-between gap-6">
+            <div>
+              <div className="flex items-center gap-3 mb-5">
+                <span className="w-10 h-10 rounded-xl bg-[#4A7C2F]/10 text-[#326318] grid place-items-center shrink-0">
+                  <TrendingUp className="w-5 h-5" />
+                </span>
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-900">
+                    Aktivitas per Layanan
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Distribusi 6 layanan loket IWIP
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="font-extrabold text-slate-800">Aktivitas per Layanan</h2>
-                <p className="text-xs text-slate-400">Distribusi layanan loket IWIP</p>
+
+              <div className="space-y-3.5">
+                {services.length === 0 ? (
+                  <p className="text-sm text-slate-400 py-6 text-center">
+                    Belum ada data di periode ini
+                  </p>
+                ) : (
+                  services.map((s: any, i: number) => (
+                    <div key={s.name} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span className="font-semibold text-slate-800 truncate">
+                          {s.name}
+                        </span>
+                        <span className="font-mono text-xs font-bold text-slate-500 tabular-nums shrink-0">
+                          {s.count}
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-700 ${
+                            ["bg-[#4A7C2F]", "bg-blue-600", "bg-amber-600"][i % 3]
+                          }`}
+                          style={{ width: `${s.pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
 
-            <div className="space-y-4">
-              {services.length === 0 ? (
-                <Empty icon={<Ticket className="w-5 h-5" />} text="Belum ada data di periode ini" />
+            {/* Komentar Terbaru Preview */}
+            <div className="pt-5 border-t border-slate-200/70">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                  <MessageSquare className="w-4 h-4 text-[#326318]" />
+                  <span>Komentar Terbaru</span>
+                </h3>
+                <span className="text-xs font-mono font-bold text-[#326318]">
+                  {stats.avgRating} / 5
+                </span>
+              </div>
+
+              {feedbacks.length === 0 ? (
+                <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4 text-xs text-slate-500 text-center">
+                  Belum ada komentar peserta pada periode ini.
+                </div>
               ) : (
-                services.map((s: any, i: number) => {
-                  const meta = SERVICE_META[s.name];
-                  const IconComp = meta?.icon || Ticket;
-                  return (
-                    <div key={s.name}>
-                      <div className="flex items-center justify-between text-sm mb-1.5 gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className={`w-7 h-7 rounded-lg grid place-items-center shrink-0 ${meta?.badge || "bg-slate-100 text-slate-600"}`}>
-                            <IconComp className="w-3.5 h-3.5" />
-                          </span>
-                          <span className="font-bold text-slate-700 truncate">{meta?.label || s.name.replace(/_/g, " ")}</span>
-                        </div>
-                        <span className="text-slate-600 tabular-nums font-bold shrink-0">{s.count}</span>
+                <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                  {feedbacks.slice(0, 3).map((fb: any) => (
+                    <div
+                      key={fb.id}
+                      className="rounded-xl bg-[#F8FAF0] border border-slate-200/70 p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-xs font-bold text-slate-800">
+                          Tiket {fb.queue_number || "—"}
+                        </span>
+                        <span className="text-xs font-mono font-bold text-[#326318]">
+                          ★ {fb.rating}.0
+                        </span>
                       </div>
-                      <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                        <div className={`h-2.5 rounded-full ${meta?.bar || ["bg-[#4A7C2F]", "bg-blue-600", "bg-orange-600"][i % 3]} transition-all duration-700`} style={{ width: `${s.pct}%` }} />
-                      </div>
+                      <p className="text-xs text-slate-600 italic line-clamp-2">
+                        "{fb.comment || "Tanpa komentar tertulis."}"
+                      </p>
                     </div>
-                  );
-                })
+                  ))}
+                </div>
               )}
             </div>
           </section>
 
-          <section className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
-            <div className="flex items-center justify-between mb-5">
+          {/* Right Panel (8 cols): Clickable Riwayat Antrean */}
+          <section className="xl:col-span-8 rounded-2xl bg-white border border-slate-200/80 shadow-sm p-6 flex flex-col gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#4A7C2F]/15 text-[#326318] grid place-items-center">
-                  <Clock className="w-5 h-5" />
-                </div>
+                <span className="w-10 h-10 rounded-xl bg-[#4A7C2F]/10 text-[#326318] grid place-items-center shrink-0">
+                  <Ticket className="w-5 h-5" />
+                </span>
                 <div>
-                  <h2 className="font-extrabold text-slate-800">Riwayat Antrean</h2>
-                  <p className="text-xs text-slate-400">{history.length} antrean • Klik baris untuk lihat detail &amp; komentar</p>
+                  <h2 className="text-lg font-extrabold text-slate-900">
+                    Riwayat Antrean
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {history.length} antrean tercatat • Klik baris untuk lihat detail & komentar
+                  </p>
                 </div>
               </div>
-              <button onClick={() => setShowAll((v) => !v)} className="text-xs font-bold text-[#326318] hover:underline flex items-center gap-1">
-                {showAll ? "Sembunyikan" : "Lihat Semua"} <ArrowUpRight className="w-3.5 h-3.5" />
+
+              <button
+                type="button"
+                onClick={() => setShowAll((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#326318] hover:underline"
+              >
+                <span>{showAll ? "Tampilkan Ringkas" : "Lihat Semua"}</span>
+                <ArrowUpRight className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-              <table className="w-full text-sm">
-                <thead className="bg-[#F3F5EA] text-slate-600 text-[11px] uppercase tracking-wider">
+            <div className="overflow-x-auto rounded-xl border border-slate-200/80 flex-1">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider">
                   <tr>
-                    <th className="text-left px-4 py-3 font-bold">Tiket</th>
-                    <th className="text-left px-4 py-3 font-bold">Peserta &amp; Layanan</th>
-                    <th className="text-left px-4 py-3 font-bold">Status</th>
-                    <th className="text-right px-4 py-3 font-bold">Rating</th>
+                    <th className="px-4 py-3 font-bold">Tiket</th>
+                    <th className="px-4 py-3 font-bold">Peserta</th>
+                    <th className="px-4 py-3 font-bold">Layanan</th>
+                    <th className="px-4 py-3 font-bold">Waktu</th>
+                    <th className="px-4 py-3 font-bold">Status</th>
+                    <th className="px-4 py-3 font-bold text-right">Rating</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-200/60 text-sm">
                   {tableData.length === 0 ? (
-                    <tr><td colSpan={4} className="px-4 py-10 text-center text-slate-400">Belum ada riwayat.</td></tr>
+                    <tr>
+                      <td colSpan={6} className="px-4 py-12 text-center text-slate-400">
+                        Belum ada riwayat antrean pada periode ini.
+                      </td>
+                    </tr>
                   ) : (
-                    tableData.map((h: any) => (
-                      <tr
-                        key={h.id}
-                        onClick={() => setSelectedQueue(h)}
-                        className="hover:bg-[#F8FAF0] cursor-pointer transition"
-                      >
-                        <td className="px-4 py-3 font-mono font-bold text-[#326318]">{h.queue_number}</td>
-                        <td className="px-4 py-3">
-                          <p className="font-bold text-slate-800 truncate max-w-[200px]">{h.customer_name}</p>
-                          <p className="text-xs text-slate-500 truncate max-w-[220px]">{SERVICE_META[h.service_type]?.label || h.service_type}</p>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                            h.status === "completed" ? "bg-emerald-100 text-emerald-700" :
-                            h.status === "called" ? "bg-blue-100 text-blue-700" :
-                            h.status === "skipped" ? "bg-slate-100 text-slate-500" : "bg-amber-100 text-amber-700"
-                          }`}>
-                            {h.status === "completed" ? "Selesai" : h.status === "called" ? "Diproses" : h.status === "skipped" ? "Dilewat" : "Menunggu"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right"><Stars value={h.feedbacks?.[0]?.rating} /></td>
-                      </tr>
-                    ))
+                    tableData.map((h: any) => {
+                      const fb = h.feedbacks?.[0];
+                      return (
+                        <tr
+                          key={h.id}
+                          onClick={() => setSelectedQueue(h)}
+                          className="cursor-pointer hover:bg-[#4A7C2F]/[0.04] transition-colors"
+                        >
+                          <td className="px-4 py-3.5 whitespace-nowrap font-mono font-bold text-[#326318] tabular-nums">
+                            {h.queue_number}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <p className="font-bold text-slate-900">{h.customer_name}</p>
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-600">
+                            {h.service_type}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums">
+                            {formatWaktu(h.created_at)}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <span
+                              className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${
+                                h.status === "completed"
+                                  ? "bg-emerald-50 text-[#326318]"
+                                  : h.status === "called"
+                                  ? "bg-blue-50 text-blue-700"
+                                  : h.status === "skipped"
+                                  ? "bg-slate-100 text-slate-500"
+                                  : "bg-amber-50 text-amber-700"
+                              }`}
+                            >
+                              {h.status === "completed"
+                                ? "Selesai"
+                                : h.status === "called"
+                                ? "Diproses"
+                                : h.status === "skipped"
+                                ? "Dilewat"
+                                : "Menunggu"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-right font-mono font-bold text-slate-800 tabular-nums">
+                            {fb?.rating ? `${fb.rating}.0` : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
             </div>
           </section>
         </div>
-
-        {/* Umpan Balik */}
-        <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
-          <div className="flex items-center justify-between mb-5">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#4A7C2F]/15 text-[#326318] grid place-items-center">
-                <MessageSquare className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="font-extrabold text-slate-800">Umpan Balik &amp; Komentar Peserta</h2>
-                <p className="text-xs text-slate-400">Penilaian realtime dari peserta layanan</p>
-              </div>
-            </div>
-            {feedbacks.length > 0 && (
-              <div className="flex gap-0.5">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Star key={n} className={`w-4 h-4 ${n <= Math.round(stats.avgRating) ? "fill-amber-400 text-amber-400" : "text-slate-200"}`} />
-                ))}
-              </div>
-            )}
-          </div>
-
-          {feedbacks.length === 0 ? (
-            <Empty icon={<MessageSquare className="w-5 h-5" />} text="Belum ada umpan balik di periode ini" />
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[420px] overflow-y-auto pr-1">
-              {feedbacks.map((fb: any) => (
-                <div key={fb.id} className="relative p-4 rounded-xl bg-[#F3F5EA]/70 border border-slate-200/70">
-                  <Quote className="absolute right-4 top-4 w-7 h-7 text-[#4A7C2F]/15" />
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="font-bold text-slate-800 text-sm">Antrean {fb.queue_number}</span>
-                    <span className="text-xs text-slate-400">• {new Date(fb.created_at).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
-                  </div>
-                  <div className="flex gap-0.5 mb-2">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <Star key={n} className={`w-4 h-4 ${n <= fb.rating ? "fill-amber-400 text-amber-400" : "text-slate-200"}`} />
-                    ))}
-                  </div>
-                  {fb.comment && <p className="text-sm text-slate-700 italic">"{fb.comment}"</p>}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
       </main>
 
-      {/* Modal Detail Antrean & Komentar */}
+      {/* ===== MODAL DETAIL ANTREAN & KOMENTAR ===== */}
       {selectedQueue && (
         <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
           onClick={() => setSelectedQueue(null)}
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div
+            className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-[fadeUp_.25s_ease]"
           >
-            <div className="bg-[#4A7C2F] px-6 py-5 flex items-center justify-between text-white">
+            <div className="bg-[#4A7C2F] px-6 py-4 flex items-center justify-between text-white">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-white/75">Detail Antrean</p>
-                <h3 className="text-2xl font-black">{selectedQueue.queue_number}</h3>
+                <p className="text-xs text-white/80">Detail Antrean</p>
+                <h3 className="text-xl font-extrabold">
+                  Tiket {selectedQueue.queue_number} — {selectedQueue.customer_name}
+                </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedQueue(null)}
-                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition"
-                aria-label="Tutup detail"
+                className="w-9 h-9 rounded-lg bg-[#326318] hover:bg-[#274e12] grid place-items-center transition"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-4 text-sm">
-              <div className="grid grid-cols-2 gap-3 bg-[#F8FAF0] p-4 rounded-2xl border border-slate-100">
-                <div>
-                  <p className="text-[11px] font-bold uppercase text-slate-400">Peserta</p>
-                  <p className="font-bold text-slate-800 mt-0.5">{selectedQueue.customer_name}</p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-bold uppercase text-slate-400">Status</p>
-                  <p className="font-bold text-[#326318] mt-0.5 capitalize">{selectedQueue.status}</p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-bold uppercase text-slate-400">NIK / ID</p>
-                  <p className="font-mono text-slate-700 mt-0.5">{maskNik(selectedQueue.customer_id)}</p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-bold uppercase text-slate-400">Kontak</p>
-                  <p className="font-mono text-slate-700 mt-0.5">{selectedQueue.contact || "—"}</p>
-                </div>
-              </div>
-
-              <div className="bg-[#F8FAF0] p-4 rounded-2xl border border-slate-100 space-y-2">
-                <div>
-                  <p className="text-[11px] font-bold uppercase text-slate-400">Layanan</p>
-                  <p className="font-bold text-slate-800 mt-0.5">
-                    {SERVICE_META[selectedQueue.service_type]?.label || selectedQueue.service_type}
+            <div className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                  <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                    <IdCard className="w-3.5 h-3.5" /> ID / NIK
+                  </p>
+                  <p className="font-mono font-semibold text-slate-800 mt-1">
+                    {maskNik(selectedQueue.customer_id)}
                   </p>
                 </div>
-                <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 text-xs text-slate-500">
-                  <span>Diambil: {formatDateTime(selectedQueue.created_at)}</span>
-                  {getDuration(selectedQueue) && (
-                    <span className="font-bold text-[#326318]">Durasi: {getDuration(selectedQueue)}</span>
+                <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                  <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                    <Phone className="w-3.5 h-3.5" /> Kontak
+                  </p>
+                  <p className="font-mono font-semibold text-slate-800 mt-1">
+                    {selectedQueue.contact || "—"}
+                  </p>
+                </div>
+                <div className="col-span-2 rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                  <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                    <Layers className="w-3.5 h-3.5" /> Layanan
+                  </p>
+                  <p className="font-bold text-slate-800 mt-1">
+                    {selectedQueue.service_type}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                  <p className="text-[11px] font-bold uppercase text-slate-400">
+                    Tanggal & Waktu
+                  </p>
+                  <p className="font-mono text-xs font-semibold text-slate-800 mt-1">
+                    {formatTanggal(selectedQueue.created_at)} • {formatWaktu(selectedQueue.created_at)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                  <p className="text-[11px] font-bold uppercase text-slate-400">
+                    Loket
+                  </p>
+                  <p className="font-semibold text-slate-800 mt-1">
+                    Loket {selectedQueue.loket || "1"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-[#F8FAF0] border border-[#4A7C2F]/25 p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold uppercase text-[#326318]">
+                    Penilaian & Komentar Peserta
+                  </span>
+                  {selectedQueue.feedbacks?.[0]?.rating ? (
+                    <span className="font-mono text-sm font-bold text-[#326318]">
+                      ★ {selectedQueue.feedbacks[0].rating}.0 / 5.0
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-400">Belum ada rating</span>
                   )}
                 </div>
-              </div>
-
-              <div className="bg-[#F8FAF0] p-4 rounded-2xl border border-slate-100 space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-bold uppercase text-slate-400">Penilaian &amp; Komentar</p>
-                  <span className="font-bold text-[#326318]">
-                    {selectedQueue.feedbacks?.[0]?.rating ? `${selectedQueue.feedbacks[0].rating} / 5` : "Belum dinilai"}
-                  </span>
-                </div>
-                <p className="text-slate-700 italic">
+                <p className="text-sm text-slate-700 italic">
                   {selectedQueue.feedbacks?.[0]?.comment
                     ? `"${selectedQueue.feedbacks[0].comment}"`
-                    : "Belum ada komentar dari peserta."}
+                    : "Peserta belum meninggalkan komentar tertulis."}
                 </p>
               </div>
-
-              <button
-                onClick={() => setSelectedQueue(null)}
-                className="w-full rounded-2xl bg-[#4A7C2F] hover:bg-[#326318] text-white font-bold py-3 transition"
-              >
-                Tutup
-              </button>
             </div>
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function Kpi({ icon, ring, label, value, sub, spark, color, highlight }: any) {
-  return (
-    <div className={`bg-white p-5 rounded-2xl border shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${highlight ? "border-[#4A7C2F]/40 ring-1 ring-[#4A7C2F]/15" : "border-slate-200/80"}`}>
-      <div className={`w-10 h-10 rounded-xl grid place-items-center mb-3 ${ring}`}>{icon}</div>
-      <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 truncate">{label}</p>
-      <div className="flex items-end justify-between gap-2 mt-1">
-        <div>
-          <p className="font-black text-slate-800 text-2xl tabular-nums leading-none">{value}</p>
-          <p className="text-[11px] text-[#326318] font-semibold mt-1 flex items-center gap-0.5">
-            <ArrowUpRight className="w-3 h-3" />{sub}
-          </p>
-        </div>
-        <Sparkline data={spark} color={color} />
-      </div>
-    </div>
-  );
-}
-
-function Stars({ value }: { value?: number }) {
-  if (!value) return <span className="text-xs text-slate-300">—</span>;
-  return (
-    <div className="flex gap-0.5 justify-end">
-      {[1, 2, 3, 4, 5].map((n) => (
-        <Star key={n} className={`w-4 h-4 ${n <= value ? "fill-amber-400 text-amber-400" : "text-slate-200"}`} />
-      ))}
-    </div>
-  );
-}
-
-function Empty({ icon, text }: any) {
-  return (
-    <div className="flex flex-col items-center gap-2 py-8 text-slate-400">
-      <div className="w-11 h-11 rounded-xl bg-slate-100 grid place-items-center">{icon}</div>
-      <p className="text-sm">{text}</p>
     </div>
   );
 }
