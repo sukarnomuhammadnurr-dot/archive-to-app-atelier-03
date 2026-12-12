@@ -1,5 +1,8 @@
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Mail, Lock, Eye, EyeOff, ArrowLeft, ArrowRight, Loader2, ShieldCheck, Ticket } from "lucide-react";
+import {
+  Mail, Lock, Eye, EyeOff, ArrowLeft, ArrowRight,
+  Loader2, ShieldCheck, Ticket
+} from "lucide-react";
 import { useState } from "react";
 import { supabase } from "../integrations/supabase/client";
 
@@ -7,7 +10,6 @@ type LoginSearch = { mode?: "admin" | "petugas" };
 
 export const Route = createFileRoute("/login")({
   component: Login,
-  // 🔥 DUKUNG ?mode=admin / ?mode=petugas
   validateSearch: (search: Record<string, unknown>): LoginSearch => ({
     mode: search.mode === "admin" ? "admin" : search.mode === "petugas" ? "petugas" : undefined,
   }),
@@ -21,7 +23,6 @@ function Wave() {
   );
 }
 
-// 🔥 BACA ROLE DARI app_metadata ATAU user_metadata (fallback)
 function getRole(user: any): string {
   return String(
     user?.app_metadata?.role ??
@@ -60,79 +61,162 @@ function Login() {
     const isAdmin = role === "admin";
 
     if (isAdminMode) {
-      // 🔥 MODE ADMIN: kalau bukan admin → JANGAN lempar ke petugas, kasih error & logout
       if (isAdmin) {
         navigate({ to: "/admin" });
       } else {
-        await supabase.auth.signOut(); // bersihin session biar nggak nyangkut
+        await supabase.auth.signOut();
         setError("Akun ini tidak memiliki akses Admin. Silakan gunakan akun petugas atau minta administrator menaikkan role akun Anda.");
       }
     } else {
-      // 🔥 MODE PETUGAS / DEFAULT: arahkan sesuai role aslinya
       navigate({ to: isAdmin ? "/admin" : "/petugas" });
     }
   };
 
   return (
-    <div className="relative min-h-screen bg-[#F6F8F5] flex items-center justify-center p-4 overflow-hidden">
-      <style>{`@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}`}</style>
+    <div className="relative min-h-screen bg-[#F8FAF0] flex items-center justify-center p-4 overflow-hidden">
+      <style>{`
+        @keyframes fadeUp {
+          from { opacity: 0; transform: translateY(18px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes floatSlow {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-6px); }
+        }
+        @keyframes shake {
+          0%, 100% { transform: translateX(0); }
+          25% { transform: translateX(-4px); }
+          75% { transform: translateX(4px); }
+        }
+      `}</style>
+
+      {/* Ambient Background Orbs */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-[#4A7C2F]/10 animate-[floatSlow_6s_ease-in-out_infinite]" />
+        <div className="absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-[#0266FF]/10 animate-[floatSlow_7s_ease-in-out_infinite]" />
+      </div>
 
       <div className="relative w-full max-w-[420px]">
-        <Link to="/" className="inline-flex items-center gap-2 text-slate-500 hover:text-[#4A7C2F] text-sm font-semibold mb-4 transition">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 text-slate-600 hover:text-[#326318] text-sm font-semibold mb-4 transition-colors"
+        >
           <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
         </Link>
 
-        <div className="animate-[fadeUp_.5s_ease] rounded-[32px] bg-white shadow-[0_24px_70px_-30px_rgba(20,40,30,.25)] border border-[#4A7C2F]/10 overflow-hidden">
-          {/* 🔥 HEADER DINAMIS: Admin vs Petugas */}
-          <div className="relative bg-[#4A7C2F] px-7 pt-10 pb-16 text-center overflow-hidden">
-            <div className="relative mx-auto mb-3 h-16 w-16 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center">
-              {isAdminMode ? <ShieldCheck className="h-8 w-8 text-white" /> : <Ticket className="h-8 w-8 text-white" />}
+        <div className="animate-[fadeUp_.45s_cubic-bezier(0.16,1,0.3,1)] rounded-[32px] bg-white shadow-[0_24px_70px_-30px_rgba(20,40,30,.28)] border border-[#4A7C2F]/15 overflow-hidden">
+          {/* Header dengan Logo IWIP */}
+          <div className="relative bg-[#4A7C2F] px-7 pt-9 pb-15 text-center overflow-hidden">
+            <div className="relative mx-auto mb-3 inline-flex items-center justify-center rounded-2xl bg-white px-4 py-2.5 shadow-md animate-[floatSlow_5s_ease-in-out_infinite]">
+              <img src="/iwip-logo.png" alt="Logo IWIP" className="h-9 w-auto object-contain" />
             </div>
             <h1 className="relative text-2xl font-extrabold tracking-tight text-white">
               {isAdminMode ? "Login Admin" : "Login Petugas"}
             </h1>
-            <p className="relative mt-1 text-[13px] text-white/70">
-              {isAdminMode ? "Masuk ke dashboard administrator" : "Masuk untuk mengakses dashboard"}
+            <p className="relative mt-1 text-[13px] text-white/80">
+              {isAdminMode ? "Masuk ke dashboard administrator" : "Masuk untuk mengakses dashboard antrean"}
             </p>
             <Wave />
           </div>
 
-          <div className="px-7 pt-3 pb-7">
+          <div className="px-7 pt-2 pb-7">
+            {/* Switcher Mode Pill */}
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F3F5EA] p-1 border border-slate-200/70 mb-5">
+              <Link
+                to="/login"
+                search={{ mode: "petugas" }}
+                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 px-3 text-sm font-bold transition-all ${
+                  !isAdminMode
+                    ? "bg-white text-[#326318] shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <Ticket className="w-4 h-4" /> Petugas
+              </Link>
+              <Link
+                to="/login"
+                search={{ mode: "admin" }}
+                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 px-3 text-sm font-bold transition-all ${
+                  isAdminMode
+                    ? "bg-white text-[#326318] shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" /> Admin
+              </Link>
+            </div>
+
             <h2 className="text-[22px] leading-tight font-extrabold tracking-tight text-slate-800">
-              Welcome back
+              Selamat datang kembali
               <br />
-              <span className="italic text-[#4A7C2F]">Masuk ke akun Anda</span>
+              <span className="italic text-[#326318]">Masuk ke akun Anda</span>
             </h2>
-            <p className="mt-2 mb-5 text-[13px] text-slate-400">Masukkan email dan password untuk melanjutkan</p>
+            <p className="mt-1.5 mb-5 text-[13px] text-slate-500">
+              Masukkan email dan password untuk melanjutkan
+            </p>
 
             <form onSubmit={handleLogin} className="space-y-3.5">
               <div>
-                <label className="mb-1.5 block px-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">Email</label>
-                <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm transition-all focus-within:border-[#4A7C2F] focus-within:ring-2 focus-within:ring-[#4A7C2F]/20">
+                <label className="mb-1.5 block px-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  Email
+                </label>
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm transition-all focus-within:border-[#326318] focus-within:ring-2 focus-within:ring-[#326318]/20">
                   <Mail className="h-4 w-4 text-slate-400 shrink-0" />
-                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Masukkan email"
-                    className="w-full bg-transparent outline-none text-[15px] text-slate-800 placeholder:text-slate-400" />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="nama@iwip.co.id"
+                    className="w-full bg-transparent outline-none text-[15px] text-slate-800 placeholder:text-slate-400"
+                  />
                 </div>
               </div>
 
               <div>
-                <label className="mb-1.5 block px-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">Password</label>
-                <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm transition-all focus-within:border-[#4A7C2F] focus-within:ring-2 focus-within:ring-[#4A7C2F]/20">
+                <label className="mb-1.5 block px-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  Password
+                </label>
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm transition-all focus-within:border-[#326318] focus-within:ring-2 focus-within:ring-[#326318]/20">
                   <Lock className="h-4 w-4 text-slate-400 shrink-0" />
-                  <input type={showPass ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Masukkan password"
-                    className="w-full bg-transparent outline-none text-[15px] text-slate-800 placeholder:text-slate-400" />
-                  <button type="button" onClick={() => setShowPass(s => !s)} className="text-slate-400 hover:text-[#4A7C2F] transition">
+                  <input
+                    type={showPass ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Masukkan password"
+                    className="w-full bg-transparent outline-none text-[15px] text-slate-800 placeholder:text-slate-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((s) => !s)}
+                    className="text-slate-400 hover:text-[#326318] transition-colors"
+                    aria-label={showPass ? "Sembunyikan password" : "Tampilkan password"}
+                  >
                     {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
 
-              {error && <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5 text-center">{error}</p>}
+              {error && (
+                <p className="animate-[shake_.3s_ease] text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5 text-center font-medium">
+                  {error}
+                </p>
+              )}
 
-              <button type="submit" disabled={loading}
-                className="group relative w-full mt-1 rounded-2xl bg-[#4A7C2F] hover:bg-[#3d6826] px-5 py-4 text-white font-bold text-[15px] shadow-lg shadow-[#4A7C2F]/30 transition-all active:scale-[.98] disabled:opacity-60 disabled:active:scale-100 flex items-center justify-between">
+              <button
+                type="submit"
+                disabled={loading}
+                className="group relative w-full mt-1 rounded-2xl bg-[#4A7C2F] hover:bg-[#326318] px-5 py-4 text-white font-bold text-[15px] shadow-lg shadow-[#4A7C2F]/30 transition-all active:scale-[.98] disabled:opacity-60 disabled:active:scale-100 flex items-center justify-between"
+              >
                 <span className="flex items-center gap-2">
-                  {loading ? <><Loader2 className="h-5 w-5 animate-spin" /> Memproses…</> : isAdminMode ? "Login Admin" : "Login"}
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-5 w-5 animate-spin" /> Memproses…
+                    </>
+                  ) : isAdminMode ? (
+                    "Login Admin"
+                  ) : (
+                    "Login Petugas"
+                  )}
                 </span>
                 {!loading && <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />}
               </button>
@@ -144,20 +228,8 @@ function Login() {
               <div className="flex-1 h-px bg-slate-200" />
             </div>
 
-            {/* 🔥 TOGGLE MODE: biar nggak nyasar lagi */}
             <p className="text-center text-[12px] text-slate-500">
-              {isAdminMode ? "Bukan admin? " : "Mau masuk sebagai admin? "}
-              <Link
-                to="/login"
-                search={{ mode: isAdminMode ? "petugas" : "admin" }}
-                className="font-bold text-[#4A7C2F] hover:underline"
-              >
-                {isAdminMode ? "Login Petugas" : "Login Admin"}
-              </Link>
-            </p>
-
-            <p className="text-center text-[12px] text-slate-500 mt-2">
-              Belum punya akun? Hubungi admin untuk dibuatkan akses.
+              Belum punya akun? Hubungi administrator IWIP untuk dibuatkan akses.
             </p>
           </div>
         </div>
