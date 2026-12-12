@@ -3,7 +3,8 @@ import {
   Ticket, User, CreditCard, Phone, ChevronDown, Check, Loader2,
   Clock, MapPin, ShieldCheck, ArrowRight, Sparkles, X, Home,
   History, Star, Trash2, Calendar, AlertCircle, Volume2, CheckCircle,
-  Eye, MessageSquare, Hash, Phone as PhoneIcon, Timer
+  Eye, MessageSquare, Hash, Phone as PhoneIcon, Timer,
+  UserPlus, ShieldAlert, MailCheck, FileText, Headphones
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -12,8 +13,8 @@ import { supabase } from "../integrations/supabase/client";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Antri Pintar | Sistem Antrean Loket" },
-      { name: "description", content: "Ambil tiket dan pantau antrean layanan loket melalui Antri Pintar." },
+      { title: "Antri Pintar IWIP | Sistem Antrean Loket" },
+      { name: "description", content: "Ambil tiket dan pantau antrean layanan loket IWIP melalui Antri Pintar." },
     ],
   }),
   component: Index,
@@ -22,11 +23,54 @@ export const Route = createFileRoute("/")({
 const TZ = "Asia/Jayapura";
 
 const SERVICES = [
-  { value: "daftar_npwp", label: "Pendaftaran NPWP", desc: "Untuk wajib pajak baru", color: "bg-blue-500" },
-  { value: "aktivasi_npwp", label: "Aktivasi NPWP", desc: "Aktifkan NPWP yang sudah terdaftar", color: "bg-indigo-500" },
-  { value: "kartu_digital", label: "Kartu Digital NPWP", desc: "Permintaan Nomor/Kartu Digital", color: "bg-purple-500" },
-  { value: "reset_coretax", label: "Reset Coretax", desc: "Reset Akun Coretax NPWP", color: "bg-orange-500" },
-  { value: "konsultasi", label: "Konsultasi", desc: "Konsultasi NPWP bermasalah", color: "bg-emerald-500" },
+  {
+    value: "daftar_npwp_karyawan",
+    label: "Pendaftaran NPWP Karyawan Baru",
+    desc: "Registrasi NPWP bagi karyawan baru",
+    color: "bg-blue-600",
+    badgeBg: "bg-blue-50 text-blue-600",
+    icon: UserPlus,
+  },
+  {
+    value: "aktivasi_coretax",
+    label: "Aktivasi Coretax",
+    desc: "Aktivasi akun sistem Coretax pajak",
+    color: "bg-[#4A7C2F]",
+    badgeBg: "bg-[#4A7C2F]/10 text-[#326318]",
+    icon: ShieldCheck,
+  },
+  {
+    value: "ubah_kontak_coretax",
+    label: "Ubah Kontak pada Coretax (NPWP)",
+    desc: "Pembaruan email & nomor HP terdaftar",
+    color: "bg-orange-600",
+    badgeBg: "bg-orange-50 text-orange-600",
+    icon: MailCheck,
+  },
+  {
+    value: "kartu_digital",
+    label: "Permintaan Kartu Kartu Digital (BPJS & NPWP)",
+    desc: "Cetak atau kirim kartu digital BPJS & NPWP",
+    color: "bg-indigo-600",
+    badgeBg: "bg-indigo-50 text-indigo-600",
+    icon: CreditCard,
+  },
+  {
+    value: "surat_klaim",
+    label: "Pengajuan Surat Klaim",
+    desc: "Pengurusan dokumen & surat klaim",
+    color: "bg-rose-600",
+    badgeBg: "bg-rose-50 text-rose-600",
+    icon: FileText,
+  },
+  {
+    value: "konsultasi_umum",
+    label: "Konsultasi Umum",
+    desc: "Konsultasi langsung dengan petugas loket",
+    color: "bg-emerald-600",
+    badgeBg: "bg-emerald-50 text-emerald-600",
+    icon: Headphones,
+  },
 ];
 
 type HistoryItem = {
@@ -39,7 +83,7 @@ type HistoryItem = {
 function Wave() {
   return (
     <svg viewBox="0 0 400 42" preserveAspectRatio="none" className="absolute bottom-[-1px] left-0 w-full h-10 block">
-      <path fill="#F6F8F5" d="M0,22 C90,44 150,4 220,18 C290,32 340,8 400,22 L400,42 L0,42 Z" />
+      <path fill="#ffffff" d="M0,22 C90,44 150,4 220,18 C290,32 340,8 400,22 L400,42 L0,42 Z" />
     </svg>
   );
 }
@@ -76,7 +120,6 @@ function Index() {
     else localStorage.removeItem("current_ticket");
   }, [ticket, position]);
 
-  // 🔥 REALTIME: Langsung update saat petugas klik "Selesai"
   useEffect(() => {
     if (!ticket?.id) return;
     let active = true;
@@ -86,9 +129,8 @@ function Index() {
       setTicket((prev: any) => prev ? { ...prev, status: data.status, completed_at: data.completed_at, called_at: data.called_at } : prev);
     };
     check();
-    const iv = setInterval(check, 4000); // Fallback polling
-    
-    // Supabase Realtime Listener
+    const iv = setInterval(check, 4000);
+
     const channel = supabase.channel(`ticket-${ticket.id}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "queues", filter: `id=eq.${ticket.id}` }, (payload) => {
         setTicket((prev: any) => prev ? { ...prev, status: payload.new.status, completed_at: payload.new.completed_at, called_at: payload.new.called_at } : prev);
@@ -114,7 +156,7 @@ function Index() {
       p_customer_name: form.nama, p_customer_id: form.nik, p_contact: form.kontak || "", p_service_type: form.layanan,
     });
     setLoading(false);
-    if (error) { setErrors({ form: error.message }); } 
+    if (error) { setErrors({ form: error.message }); }
     else { setPosition((data as any)?.position ?? null); setTicket(data); setHasFeedback(false); setActiveTab("home"); }
   };
 
@@ -142,37 +184,59 @@ function Index() {
     if (window.confirm("Hapus semua riwayat antrean?")) { setHistory([]); localStorage.removeItem("queue_history"); }
   };
 
-const handleFeedbackSuccess = async (rating: number, comment: string) => {
-  setHasFeedback(true);
-  if (ticket) {
-    if (rating >= 1) {
-      const { error } = await supabase.from("feedbacks").insert({
-        queue_id: ticket.id,
-        queue_number: ticket.queue_number,
-        rating,
-        comment: comment || "",
-      });
-      if (error) {
-        console.error("FEEDBACK ERROR:", error);
-        alert("Feedback gagal disimpan: " + error.message);
+  const handleFeedbackSuccess = async (rating: number, comment: string) => {
+    setHasFeedback(true);
+    if (ticket) {
+      if (rating >= 1) {
+        const { error } = await supabase.from("feedbacks").insert({
+          queue_id: ticket.id,
+          queue_number: ticket.queue_number,
+          rating,
+          comment: comment || "",
+        });
+        if (error) {
+          console.error("FEEDBACK ERROR:", error);
+          alert("Feedback gagal disimpan: " + error.message);
+        }
       }
+      saveToHistory(ticket, { rating, comment });
     }
-    saveToHistory(ticket, { rating, comment });
-  }
-};
+  };
 
   return (
-    <div className="relative min-h-screen bg-[#F6F8F5] flex flex-col overflow-hidden">
-      <style>{`@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}`}</style>
+    <div className="relative min-h-screen bg-[#F8FAF0] flex flex-col overflow-hidden">
+      <style>{`
+        @keyframes fadeUp {
+          from { opacity: 0; transform: translateY(16px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes pop {
+          from { opacity: 0; transform: scale(.96) translateY(-4px); }
+          to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        @keyframes floatSlow {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-6px); }
+        }
+        @keyframes slideItem {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+      `}</style>
 
-      <div className="flex-1 overflow-y-auto pb-24">
+      {/* Ambient Background Orbs */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#4A7C2F]/10 animate-[floatSlow_6s_ease-in-out_infinite]" />
+        <div className="absolute top-1/2 -left-24 w-64 h-64 rounded-full bg-[#0266FF]/10 animate-[floatSlow_7s_ease-in-out_infinite]" />
+      </div>
+
+      <div className="relative flex-1 overflow-y-auto pb-24">
         {activeTab === "home" ? (
           <div className="flex items-center justify-center p-4 min-h-full">
             <div className="relative w-full max-w-[420px] space-y-6">
               {ticket ? (
                 <>
                   <TicketCard ticket={ticket} position={position} onReset={reset} />
-                  {/* 🔥 POPUP RATING MUNCUL OTOMATIS */}
                   {ticket.status === "completed" && !hasFeedback && (
                     <FeedbackModal queueNumber={ticket.queue_number} onSubmit={handleFeedbackSuccess} />
                   )}
@@ -187,9 +251,12 @@ const handleFeedbackSuccess = async (rating: number, comment: string) => {
         )}
       </div>
 
-      {selectedItem && typeof document !== "undefined" && createPortal(<HistoryDetailModal item={selectedItem} onClose={() => setSelectedItem(null)} />, document.body)}
+      {selectedItem && typeof document !== "undefined" && createPortal(
+        <HistoryDetailModal item={selectedItem} onClose={() => setSelectedItem(null)} />,
+        document.body
+      )}
 
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-40">
+      <nav className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-40">
         <div className="max-w-md mx-auto flex items-center justify-around px-2 py-2">
           <NavBtn icon={<Home className="w-5 h-5" />} label="Home" active={activeTab === "home"} onClick={() => setActiveTab("home")} />
           <NavBtn icon={<History className="w-5 h-5" />} label="Riwayat" badge={history.length > 0 ? history.length : undefined} active={activeTab === "riwayat"} onClick={() => setActiveTab("riwayat")} />
@@ -199,7 +266,7 @@ const handleFeedbackSuccess = async (rating: number, comment: string) => {
   );
 }
 
-// 🔥 MODAL POPUP RATING PREMIUM
+/* ===================== FEEDBACK MODAL ===================== */
 function FeedbackModal({ queueNumber, onSubmit }: { queueNumber: string; onSubmit: (rating: number, comment: string) => void }) {
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
@@ -226,7 +293,7 @@ function FeedbackModal({ queueNumber, onSubmit }: { queueNumber: string; onSubmi
           <textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Tulis komentar atau saran Anda (opsional)..." className="w-full p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-[#4A7C2F]/20 focus:border-[#4A7C2F] outline-none text-sm resize-none h-24" />
           <div className="flex gap-3 pt-2">
             <button onClick={() => onSubmit(0, "")} className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-600 font-bold text-sm hover:bg-slate-50 transition">Lewati</button>
-            <button onClick={() => onSubmit(rating, comment)} disabled={rating === 0} className="flex-1 py-3 rounded-xl bg-[#4A7C2F] text-white font-bold text-sm hover:bg-[#3d6826] disabled:opacity-50 disabled:cursor-not-allowed transition shadow-lg shadow-[#4A7C2F]/20">Kirim Penilaian</button>
+            <button onClick={() => onSubmit(rating, comment)} disabled={rating === 0} className="flex-1 py-3 rounded-xl bg-[#4A7C2F] text-white font-bold text-sm hover:bg-[#326318] disabled:opacity-50 disabled:cursor-not-allowed transition shadow-lg shadow-[#4A7C2F]/20">Kirim Penilaian</button>
           </div>
         </div>
       </div>
@@ -234,8 +301,6 @@ function FeedbackModal({ queueNumber, onSubmit }: { queueNumber: string; onSubmi
   );
 }
 
-// ... (Sisa komponen FormCard, TicketCard, HistoryView, HistoryDetailModal, NavBtn, Input, ServiceSelect, Row, QrVisual, InfoRow tetap SAMA PERSIS seperti kode asli kamu agar tidak ada fitur yang hilang)
-// *Catatan: Karena batas karakter, pastikan kamu copy semua komponen helper dari kode aslimu (FormCard, TicketCard, dll) dan tempel di bawah kode di atas.*
 /* ===================== HISTORY DETAIL MODAL ===================== */
 function HistoryDetailModal({ item, onClose }: { item: HistoryItem; onClose: () => void }) {
   const svc = SERVICES.find(s => s.value === item.service_type);
@@ -277,7 +342,6 @@ function HistoryDetailModal({ item, onClose }: { item: HistoryItem; onClose: () 
       className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-[fadeUp_.2s_ease]"
     >
       <div className="bg-white w-full sm:max-w-md sm:rounded-3xl rounded-t-3xl max-h-[90vh] overflow-y-auto animate-[fadeUp_.3s_ease]">
-        {/* HEADER */}
         <div className="relative bg-[#4A7C2F] px-6 pt-6 pb-14 text-center rounded-t-3xl">
           <button
             onClick={onClose}
@@ -298,7 +362,6 @@ function HistoryDetailModal({ item, onClose }: { item: HistoryItem; onClose: () 
           <Wave />
         </div>
 
-        {/* BODY */}
         <div className="px-6 pb-6 -mt-6 relative">
           <div className="bg-white rounded-2xl border border-slate-100 shadow-lg p-4 mb-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Informasi Pengunjung</h3>
@@ -318,7 +381,6 @@ function HistoryDetailModal({ item, onClose }: { item: HistoryItem; onClose: () 
                     <div className="flex items-center gap-2">
                       <span className={`h-2 w-2 rounded-full ${svc.color}`} />
                       <span className="font-semibold text-slate-700">{svc.label}</span>
-                      <span className="text-xs text-slate-400">— {svc.desc}</span>
                     </div>
                   }
                 />
@@ -327,7 +389,7 @@ function HistoryDetailModal({ item, onClose }: { item: HistoryItem; onClose: () 
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-100 shadow-lg p-4 mb-4">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Waktu & Durasi</h3>
+            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Waktu &amp; Durasi</h3>
             <div className="space-y-3">
               <InfoRow icon={<Calendar className="w-4 h-4" />} label="Diambil" value={formatDateTime(item.created_at)} />
               {item.called_at && (
@@ -375,17 +437,9 @@ function HistoryDetailModal({ item, onClose }: { item: HistoryItem; onClose: () 
             </div>
           )}
 
-          {!item.rated && item.status === "completed" && (
-            <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 text-center">
-              <p className="text-sm text-slate-500">
-                Anda belum memberikan penilaian untuk antrean ini.
-              </p>
-            </div>
-          )}
-
           <button
             onClick={onClose}
-            className="w-full mt-4 rounded-2xl bg-[#4A7C2F] hover:bg-[#3d6826] text-white font-bold py-3.5 transition active:scale-[.98]"
+            className="w-full mt-4 rounded-2xl bg-[#4A7C2F] hover:bg-[#326318] text-white font-bold py-3.5 transition active:scale-[.98]"
           >
             Tutup
           </button>
@@ -415,10 +469,10 @@ function NavBtn({ icon, label, active, onClick, badge }: any) {
     <button
       onClick={onClick}
       className={`relative flex flex-col items-center gap-1 px-6 py-2 rounded-xl transition-all active:scale-95 ${
-        active ? "text-[#4A7C2F]" : "text-slate-400 hover:text-slate-600"
+        active ? "text-[#326318]" : "text-slate-400 hover:text-slate-600"
       }`}
     >
-      {active && <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-[#4A7C2F]" />}
+      {active && <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-[#326318]" />}
       <div className={`relative ${active ? "bg-[#4A7C2F]/10" : ""} p-2 rounded-xl transition`}>
         {icon}
         {badge && (
@@ -435,42 +489,74 @@ function NavBtn({ icon, label, active, onClick, badge }: any) {
 /* ===================== FORM CARD ===================== */
 function FormCard({ form, updateForm, errors, loading, onSubmit }: any) {
   return (
-    <div className="animate-[fadeUp_.5s_ease] rounded-[32px] bg-white shadow-[0_24px_70px_-30px_rgba(20,40,30,.25)] border border-[#4A7C2F]/10 overflow-hidden">
-      <div className="relative bg-[#4A7C2F] px-7 pt-10 pb-16 text-center overflow-hidden">
-        <div className="relative mx-auto mb-3 h-16 w-16 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center">
-          <Ticket className="h-8 w-8 text-white" />
+    <div className="animate-[fadeUp_.45s_cubic-bezier(0.16,1,0.3,1)] rounded-[32px] bg-white shadow-[0_24px_70px_-30px_rgba(20,40,30,.28)] border border-[#4A7C2F]/15 overflow-hidden">
+      <div className="relative bg-[#4A7C2F] px-7 pt-9 pb-15 text-center overflow-hidden">
+        <div className="relative mx-auto mb-3 inline-flex items-center justify-center rounded-2xl bg-white px-4 py-2.5 shadow-md animate-[floatSlow_5s_ease-in-out_infinite]">
+          <img src="/iwip-logo.png" alt="Logo IWIP" className="h-9 w-auto object-contain" />
         </div>
-        <h1 className="relative text-2xl font-extrabold tracking-tight text-white">Antri Pintar</h1>
-        <p className="relative mt-1 text-[13px] text-white/70">Sistem Pelayanan Loket Cepat & Modern</p>
+        <h1 className="relative text-2xl font-extrabold tracking-tight text-white">Antri Pintar IWIP</h1>
+        <p className="relative mt-1 text-[13px] text-white/80">Sistem Pelayanan Loket Cepat &amp; Modern</p>
         <Wave />
       </div>
 
-      <div className="px-7 pt-3 pb-7">
+      <div className="px-7 pt-2 pb-7">
         <h2 className="text-[22px] leading-tight font-extrabold tracking-tight text-slate-800">
-          Let's get you
-          <br />
-          <span className="italic text-[#4A7C2F]">Antrean cepat</span>
+          Ambil Antrean
+          <span className="text-[#326318]"> Lebih Cepat</span>
         </h2>
-        <p className="mt-2 mb-5 text-[13px] text-slate-400">Isi data diri untuk mengambil nomor antrean</p>
+        <p className="mt-1.5 mb-5 text-[13px] text-slate-500">
+          Lengkapi data diri dan pilih layanan yang Anda butuhkan
+        </p>
 
         <form onSubmit={onSubmit} className="space-y-3.5">
           <Input label="Nama Lengkap" icon={<User className="h-4 w-4" />} error={errors.nama}>
-            <input value={form.nama} onChange={e => updateForm("nama", e.target.value)} placeholder="Masukkan nama lengkap" className="w-full bg-transparent outline-none text-[15px] text-slate-800 placeholder:text-slate-400" />
+            <input
+              value={form.nama}
+              onChange={(e) => updateForm("nama", e.target.value)}
+              placeholder="Masukkan nama lengkap"
+              className="w-full bg-transparent outline-none text-[15px] text-slate-800 placeholder:text-slate-400"
+            />
           </Input>
-          <Input label="NIK / Nomor ID" icon={<CreditCard className="h-4 w-4" />} error={errors.nik}>
-            <input value={form.nik} onChange={e => updateForm("nik", e.target.value)} placeholder="Masukkan NIK atau ID" className="w-full bg-transparent outline-none text-[15px] text-slate-800 placeholder:text-slate-400" />
+          <Input label="NIK / ID Karyawan" icon={<CreditCard className="h-4 w-4" />} error={errors.nik}>
+            <input
+              value={form.nik}
+              onChange={(e) => updateForm("nik", e.target.value)}
+              placeholder="Masukkan NIK atau ID Karyawan"
+              className="w-full bg-transparent outline-none text-[15px] text-slate-800 placeholder:text-slate-400"
+            />
           </Input>
           <Input label="Nomor Kontak" icon={<Phone className="h-4 w-4" />} optional>
-            <input type="tel" value={form.kontak} onChange={e => updateForm("kontak", e.target.value)} placeholder="Contoh: 08123456789" className="w-full bg-transparent outline-none text-[15px] text-slate-800 placeholder:text-slate-400" />
+            <input
+              type="tel"
+              value={form.kontak}
+              onChange={(e) => updateForm("kontak", e.target.value)}
+              placeholder="Contoh: 08123456789"
+              className="w-full bg-transparent outline-none text-[15px] text-slate-800 placeholder:text-slate-400"
+            />
           </Input>
-          <ServiceSelect value={form.layanan} onChange={v => updateForm("layanan", v)} error={errors.layanan} />
+          <ServiceSelect value={form.layanan} onChange={(v) => updateForm("layanan", v)} error={errors.layanan} />
 
-          {errors.form && <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5 text-center">{errors.form}</p>}
+          {errors.form && (
+            <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5 text-center">
+              {errors.form}
+            </p>
+          )}
 
-          <button type="submit" disabled={loading}
-            className="group relative w-full mt-1 rounded-2xl bg-[#4A7C2F] hover:bg-[#3d6826] px-5 py-4 text-white font-bold text-[15px] shadow-lg shadow-[#4A7C2F]/30 transition-all active:scale-[.98] disabled:opacity-60 disabled:active:scale-100 flex items-center justify-between">
+          <button
+            type="submit"
+            disabled={loading}
+            className="group relative w-full mt-1 rounded-2xl bg-[#4A7C2F] hover:bg-[#326318] px-5 py-4 text-white font-bold text-[15px] shadow-lg shadow-[#4A7C2F]/30 transition-all active:scale-[.98] disabled:opacity-60 disabled:active:scale-100 flex items-center justify-between"
+          >
             <span className="flex items-center gap-2">
-              {loading ? <><Loader2 className="h-5 w-5 animate-spin" /> Memproses…</> : <><Sparkles className="h-5 w-5" /> Ambil Antrean</>}
+              {loading ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" /> Memproses…
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-5 w-5" /> Ambil Antrean
+                </>
+              )}
             </span>
             {!loading && <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />}
           </button>
@@ -483,7 +569,10 @@ function FormCard({ form, updateForm, errors, loading, onSubmit }: any) {
         </div>
 
         <div className="text-center">
-          <Link to="/petugas" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-slate-500 hover:text-[#4A7C2F] transition-colors">
+          <Link
+            to="/petugas"
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-slate-500 hover:text-[#326318] transition-colors"
+          >
             <ShieldCheck className="h-4 w-4" /> Petugas? Masuk Dashboard <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -499,7 +588,7 @@ function Input({ label, icon, error, optional, children }: any) {
         <label className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{label}</label>
         {optional && <span className="text-[10px] text-slate-400">opsional</span>}
       </div>
-      <div className={`flex items-center gap-3 rounded-2xl border bg-white px-4 py-3.5 shadow-sm transition-all ${error ? "border-red-300 ring-2 ring-red-100" : "border-slate-200 focus-within:border-[#4A7C2F] focus-within:ring-2 focus-within:ring-[#4A7C2F]/20"}`}>
+      <div className={`flex items-center gap-3 rounded-2xl border bg-white px-4 py-3.5 shadow-sm transition-all ${error ? "border-red-300 ring-2 ring-red-100" : "border-slate-200 focus-within:border-[#326318] focus-within:ring-2 focus-within:ring-[#326318]/20"}`}>
         <span className="text-slate-400 shrink-0">{icon}</span>
         {children}
       </div>
@@ -510,23 +599,25 @@ function Input({ label, icon, error, optional, children }: any) {
 
 function ServiceSelect({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [pos, setPos] = useState({ top: 0, left: 0, width: 0, maxH: 280 });
+  const [pos, setPos] = useState({ top: 0, left: 0, width: 0, maxH: 340 });
   const btnRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const selected = SERVICES.find(s => s.value === value);
+  const selected = SERVICES.find((s) => s.value === value);
+  const SelectedIcon = selected?.icon;
 
   const updatePos = useCallback(() => {
-    const btn = btnRef.current; if (!btn) return;
+    const btn = btnRef.current;
+    if (!btn) return;
     const r = btn.getBoundingClientRect();
     const vw = window.innerWidth, vh = window.innerHeight;
     const margin = 12;
-    const width = Math.min(Math.max(r.width, 200), vw - margin * 2);
+    const width = Math.min(Math.max(r.width, 220), vw - margin * 2);
     const left = Math.min(Math.max(r.left, margin), vw - width - margin);
     const below = vh - r.bottom - margin;
     const above = r.top - margin;
-    const need = 280;
+    const need = 340;
     const openUp = below < need && above > below;
-    const maxH = Math.max(140, Math.min(need, openUp ? above : below));
+    const maxH = Math.max(160, Math.min(need, openUp ? above : below));
     setPos({ top: openUp ? r.top - maxH - 8 : r.bottom + 8, left, width, maxH });
   }, []);
 
@@ -550,42 +641,72 @@ function ServiceSelect({ value, onChange, error }: { value: string; onChange: (v
     };
   }, [isOpen, updatePos]);
 
-  const handleSelect = (val: string) => { onChange(val); setTimeout(() => setIsOpen(false), 0); };
+  const handleSelect = (val: string) => {
+    onChange(val);
+    setTimeout(() => setIsOpen(false), 0);
+  };
 
   return (
     <div>
-      <label className="mb-1.5 block px-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">Pilih Layanan</label>
-      <button ref={btnRef} type="button" onClick={() => setIsOpen(o => !o)}
-        className={`flex w-full items-center justify-between rounded-2xl border bg-white px-4 py-3.5 text-left shadow-sm transition-all ${error ? "border-red-300 ring-2 ring-red-100" : "border-slate-200"} ${isOpen ? "border-[#4A7C2F] ring-2 ring-[#4A7C2F]/20" : ""}`}>
-        <span className={`text-[15px] ${selected ? "text-slate-800 font-semibold" : "text-slate-400"}`}>
-          {selected ? selected.label : "-- Pilih Layanan --"}
+      <label className="mb-1.5 block px-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+        Pilih Layanan
+      </label>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setIsOpen((o) => !o)}
+        className={`flex w-full items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-3.5 text-left shadow-sm transition-all ${
+          error ? "border-red-300 ring-2 ring-red-100" : "border-slate-200 hover:border-[#4A7C2F]/60"
+        } ${isOpen ? "border-[#326318] ring-2 ring-[#326318]/20" : ""}`}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          {SelectedIcon && <SelectedIcon className="w-4 h-4 text-[#326318] shrink-0" />}
+          <span className={`text-[15px] truncate ${selected ? "text-slate-800 font-semibold" : "text-slate-400"}`}>
+            {selected ? selected.label : "-- Pilih Layanan --"}
+          </span>
         </span>
-        <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+        <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform duration-200 shrink-0 ${isOpen ? "rotate-180 text-[#326318]" : ""}`} />
       </button>
 
-      {isOpen && typeof document !== "undefined" && createPortal(
-        <div ref={listRef}
-          className="z-[9999] rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-200/50 animate-[pop_.18s_ease] overflow-y-auto"
-          style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxH, overscrollBehavior: "contain" }}>
-          <div className="p-1.5">
-            {SERVICES.map(s => {
-              const isActive = value === s.value;
-              return (
-                <button key={s.value} type="button" onClick={() => handleSelect(s.value)}
-                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors ${isActive ? "bg-[#4A7C2F]/10" : "hover:bg-slate-50"}`}>
-                  <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${s.color}`} />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-[14px] font-bold text-slate-800">{s.label}</span>
-                    <span className="block text-[11px] text-slate-500 mt-0.5">{s.desc}</span>
-                  </span>
-                  {isActive && <Check className="h-4 w-4 text-[#4A7C2F] shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>,
-        document.body
-      )}
+      {isOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={listRef}
+            className="z-[9999] rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10 animate-[pop_.2s_cubic-bezier(0.16,1,0.3,1)] overflow-y-auto"
+            style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxH, overscrollBehavior: "contain" }}
+          >
+            <div className="p-2 space-y-1">
+              {SERVICES.map((s, idx) => {
+                const isActive = value === s.value;
+                const IconComp = s.icon;
+                return (
+                  <button
+                    key={s.value}
+                    type="button"
+                    onClick={() => handleSelect(s.value)}
+                    style={{ animationDelay: `${idx * 30}ms` }}
+                    className={`animate-[slideItem_.25s_ease_both] flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                      isActive ? "bg-[#4A7C2F]/10" : "hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${s.badgeBg}`}>
+                      <IconComp className="w-4 h-4" />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className={`block text-[14px] font-bold ${isActive ? "text-[#326318]" : "text-slate-800"}`}>
+                        {s.label}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">{s.desc}</span>
+                    </span>
+                    {isActive && <Check className="h-4 w-4 text-[#326318] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
       {error && <p className="mt-1 px-1 text-[11px] text-red-600">{error}</p>}
     </div>
   );
@@ -593,7 +714,7 @@ function ServiceSelect({ value, onChange, error }: { value: string; onChange: (v
 
 /* ===================== TICKET CARD ===================== */
 function TicketCard({ ticket, position, onReset }: any) {
-  const svc = SERVICES.find(s => s.value === ticket.service_type);
+  const svc = SERVICES.find((s) => s.value === ticket.service_type);
   const status = ticket.status;
   const time = ticket.created_at
     ? new Date(ticket.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: TZ })
@@ -601,39 +722,43 @@ function TicketCard({ ticket, position, onReset }: any) {
 
   const header =
     status === "completed"
-      ? { icon: <CheckCircle className="h-9 w-9 text-white" />, title: "Pelayanan Selesai!", sub: "Silakan beri penilaian untuk kami" }
+      ? { title: "Pelayanan Selesai!", sub: "Silakan beri penilaian untuk kami" }
       : status === "called"
-      ? { icon: <Volume2 className="h-9 w-9 text-white" />, title: "Nomor Anda Dipanggil!", sub: "Silakan menuju loket sekarang" }
-      : { icon: <Check className="h-9 w-9 text-white" />, title: "Antrean Berhasil!", sub: "Silakan menunggu nomor Anda dipanggil" };
+      ? { title: "Nomor Anda Dipanggil!", sub: "Silakan menuju loket sekarang" }
+      : { title: "Antrean Berhasil!", sub: "Silakan menunggu nomor Anda dipanggil" };
 
   return (
-    <div className="animate-[fadeUp_.5s_ease] rounded-[32px] bg-white shadow-[0_24px_70px_-30px_rgba(20,40,30,.25)] border border-[#4A7C2F]/10 overflow-hidden">
-      <div className="relative bg-[#4A7C2F] px-7 pt-10 pb-16 text-center overflow-hidden">
-        <div className="relative mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 border border-white/25">
-          {header.icon}
+    <div className="animate-[fadeUp_.5s_ease] rounded-[32px] bg-white shadow-[0_24px_70px_-30px_rgba(20,40,30,.28)] border border-[#4A7C2F]/15 overflow-hidden">
+      <div className="relative bg-[#4A7C2F] px-7 pt-9 pb-15 text-center overflow-hidden">
+        <div className="relative mx-auto mb-3 inline-flex items-center justify-center rounded-2xl bg-white px-4 py-2 shadow-md">
+          <img src="/iwip-logo.png" alt="Logo IWIP" className="h-8 w-auto object-contain" />
         </div>
         <h2 className="relative text-xl font-extrabold text-white">{header.title}</h2>
-        <p className="relative mt-1 text-[13px] text-white/70">{header.sub}</p>
+        <p className="relative mt-1 text-[13px] text-white/80">{header.sub}</p>
         <Wave />
       </div>
 
       <div className="px-7 pt-3">
-        <div className="rounded-2xl border border-slate-100 bg-slate-50 py-5 text-center">
+        <div className="rounded-2xl border border-slate-100 bg-[#F8FAF0] py-5 text-center">
           <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Nomor Antrean</p>
-          <p className="mt-1 text-6xl font-black tracking-tighter text-[#4A7C2F]">{ticket.queue_number}</p>
+          <p className="mt-1 text-6xl font-black tracking-tighter text-[#326318]">{ticket.queue_number}</p>
         </div>
       </div>
 
       <div className="relative my-6 h-px border-t-2 border-dashed border-slate-200 mx-7">
-        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white px-3 text-[10px] font-bold tracking-widest text-slate-300">TIKET</span>
+        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white px-3 text-[10px] font-bold tracking-widest text-slate-300">
+          TIKET
+        </span>
       </div>
 
       <div className="px-7 flex items-center justify-between gap-4">
         <div className="space-y-2 text-[13px]">
           <Row icon={<User className="h-3.5 w-3.5" />} label="Nama" value={ticket.customer_name} />
-          <Row icon={<MapPin className="h-3.5 w-3.5" />} label="Layanan" value={svc ? `${svc.label} — ${svc.desc}` : ticket.service_type} />
+          <Row icon={<MapPin className="h-3.5 w-3.5" />} label="Layanan" value={svc ? svc.label : ticket.service_type} />
           <Row icon={<Clock className="h-3.5 w-3.5" />} label="Waktu" value={`${time} WIT`} />
-          {position != null && status === "waiting" && <Row icon={<Sparkles className="h-3.5 w-3.5" />} label="Posisi" value={`Antrean ke-${position}`} accent />}
+          {position != null && status === "waiting" && (
+            <Row icon={<Sparkles className="h-3.5 w-3.5" />} label="Posisi" value={`Antrean ke-${position}`} accent />
+          )}
         </div>
         <QrVisual seed={ticket.queue_number} />
       </div>
@@ -641,7 +766,10 @@ function TicketCard({ ticket, position, onReset }: any) {
       <p className="px-7 mt-5 text-center text-[11px] text-slate-400">Tunjukkan kode ini saat dipanggil di loket.</p>
 
       <div className="px-6 pb-6 pt-5">
-        <button onClick={onReset} className="w-full rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 text-[15px] transition-all active:scale-[.98] flex items-center justify-center gap-2">
+        <button
+          onClick={onReset}
+          className="w-full rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 text-[15px] transition-all active:scale-[.98] flex items-center justify-center gap-2"
+        >
           <X className="h-4 w-4" /> Selesai / Antrean Baru
         </button>
       </div>
@@ -654,7 +782,7 @@ function Row({ icon, label, value, accent }: any) {
     <div className="flex items-center gap-2">
       <span className="text-slate-400">{icon}</span>
       <span className="text-slate-400">{label}:</span>
-      <span className={`font-semibold ${accent ? "text-[#4A7C2F]" : "text-slate-700"}`}>{value}</span>
+      <span className={`font-semibold ${accent ? "text-[#326318]" : "text-slate-700"}`}>{value}</span>
     </div>
   );
 }
@@ -674,22 +802,27 @@ function QrVisual({ seed }: { seed: string }) {
   }
   const finder = (ox: number, oy: number) => {
     for (let y = 0; y < 3; y++) {
-      const row = cells[oy + y]; if (!row) continue;
-      for (let x = 0; x < 3; x++) row[ox + x] = x === 1 && y === 1 ? true : (x === 0 || x === 2 || y === 0 || y === 2);
+      const row = cells[oy + y];
+      if (!row) continue;
+      for (let x = 0; x < 3; x++) row[ox + x] = x === 1 && y === 1 ? true : x === 0 || x === 2 || y === 0 || y === 2;
     }
   };
-  finder(0, 0); finder(size - 3, 0); finder(0, size - 3);
+  finder(0, 0);
+  finder(size - 3, 0);
+  finder(0, size - 3);
 
   return (
     <div className="shrink-0 rounded-xl border border-slate-100 bg-white p-2 shadow-sm">
       <div className="grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${size}, 6px)` }}>
-        {cells.flat().map((on, i) => <span key={i} className={`h-1.5 w-1.5 rounded-[1px] ${on ? "bg-slate-800" : "bg-transparent"}`} />)}
+        {cells.flat().map((on, i) => (
+          <span key={i} className={`h-1.5 w-1.5 rounded-[1px] ${on ? "bg-slate-800" : "bg-transparent"}`} />
+        ))}
       </div>
     </div>
   );
 }
 
-/* ===================== HISTORY VIEW (dengan tombol Detail) ===================== */
+/* ===================== HISTORY VIEW ===================== */
 function HistoryView({ history, onClear, onViewDetail }: { history: HistoryItem[]; onClear: () => void; onViewDetail: (item: HistoryItem) => void }) {
   const formatDate = (iso?: string) => {
     if (!iso) return "—";
@@ -729,14 +862,13 @@ function HistoryView({ history, onClear, onViewDetail }: { history: HistoryItem[
       ) : (
         <div className="space-y-3">
           {[...history].reverse().map((item, idx) => {
-            const svc = SERVICES.find(s => s.value === item.service_type);
+            const svc = SERVICES.find((s) => s.value === item.service_type);
             return (
               <div key={item.id || idx} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden transition-all hover:shadow-md">
-                {/* Bagian atas - info utama */}
                 <div className="p-4">
                   <div className="flex items-start justify-between gap-3 mb-3">
                     <div>
-                      <p className="text-2xl font-black text-[#4A7C2F] tracking-tight">{item.queue_number}</p>
+                      <p className="text-2xl font-black text-[#326318] tracking-tight">{item.queue_number}</p>
                       <p className="text-xs text-slate-500 mt-0.5">{formatDate(item.created_at)} • {formatTime(item.created_at)} WIT</p>
                     </div>
                     <div className="flex flex-col items-end gap-1">
@@ -765,15 +897,13 @@ function HistoryView({ history, onClear, onViewDetail }: { history: HistoryItem[
                     <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
                       <span className={`h-2 w-2 rounded-full ${svc.color}`} />
                       <span className="text-xs font-bold text-slate-600">{svc.label}</span>
-                      <span className="text-xs text-slate-400">— {svc.desc}</span>
                     </div>
                   )}
                 </div>
 
-                {/* Tombol Detail */}
                 <button
                   onClick={() => onViewDetail(item)}
-                  className="w-full flex items-center justify-center gap-2 bg-[#4A7C2F]/5 hover:bg-[#4A7C2F]/10 text-[#4A7C2F] font-bold text-xs py-2.5 border-t border-slate-100 transition"
+                  className="w-full flex items-center justify-center gap-2 bg-[#4A7C2F]/5 hover:bg-[#4A7C2F]/10 text-[#326318] font-bold text-xs py-2.5 border-t border-slate-100 transition"
                 >
                   <Eye className="w-3.5 h-3.5" /> Lihat Detail
                 </button>
